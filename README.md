@@ -101,7 +101,7 @@ cd Android-app
 **Website** has no build step. Bluetooth in the browser needs HTTPS or `localhost`. The live site is the `gh-pages` branch, a copy of the `Website` folder. To publish changes:
 
 ```bash
-git push origin "$(git subtree split --prefix Website main)":gh-pages
+git push origin "$(git subtree split --prefix Website main)":refs/heads/gh-pages
 ```
 
 | Folder | Contents |
