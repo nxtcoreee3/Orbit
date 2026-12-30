@@ -1,0 +1,10 @@
+.DS_Store
+.pio/
+.vscode/
+xcuserdata/
+DerivedData/
+Android-app/build/
+Android-app/OrbitLink.apk
+*.idsig
+*.keystore
+*.jks

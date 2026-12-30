@@ -1,2 +1,100 @@
 # Orbit
 T-Embed CC1101 Firmware for beginners
+
+![Every program in Orbit's 3D menu](previews/image-1798665166857.jpg)
+
+Orbit turns the LilyGO T-Embed CC1101 Plus into a friendly toolbox with 19 programs, animated 3D icons and a plain-language card for each program that says what it does, how to use it and something to try first.
+
+It starts from [Launcher](https://github.com/bmorcelli/Launcher), next to your other firmware, and does not replace it.
+
+> **Status: early.** Orbit runs on a T-Embed CC1101 Plus. The newest parts (My Library, Phone Link, Motion Lab, sleep) and the phone apps have so far been tested with simulated hardware only. Please open an issue if something does not work.
+
+## What is in it
+
+| Area | Programs |
+|---|---|
+| Sub-GHz | Radio Waves (live spectrum), Live Listen (hear signals through the speaker), Signal Recorder |
+| WiFi and 2.4 GHz | WiFi Scout, WiFi Channels, 2.4 GHz Radar |
+| Bluetooth | Bluetooth Radar (find lost gadgets), Media Remote |
+| GPS and motion | Speedometer, GPS Explorer, Motion Lab, Phone Link |
+| Cards and remotes | NFC Reader, Infrared Remote, My Library (opens Flipper files from your SD card) |
+| Extras | Sound Lab with a tuner, Light Show, Device Check, Settings |
+
+![Speedometer, GPS, Motion Lab and settings](previews/image-1798665202822.jpg)
+
+## Install
+
+1. Install [Launcher](https://github.com/bmorcelli/Launcher) on your T-Embed if you do not have it yet.
+2. Copy [`Firmware/Orbit.bin`](Firmware/Orbit.bin) to your SD card, or upload it through Launcher's web page (WUI).
+3. In Launcher, open **SD**, choose **Orbit.bin** and pick **Install**.
+
+To update later, copy the new file over the old one and pick **Update Orbit** instead of Install.
+
+## Buttons
+
+| Do this | What happens |
+|---|---|
+| Turn the dial | Choose |
+| Press the dial | Open or confirm |
+| Hold the dial | Light ring off or on, on any screen |
+| Press the top button | Go back. In the menu: explain this program |
+| Hold the top button for about 2 seconds | Sleep |
+
+## Use your phone's GPS and sensors
+
+The T-Embed has no GPS or motion sensor. The Orbit Link app sends your phone's position, compass, motion, height, steps and time over Bluetooth. Open **Phone Link** in Orbit, then tap **Connect** in the app.
+
+| Version | How to get it | Works in the background |
+|---|---|---|
+| Android 8 or newer | Copy [`Website/OrbitLink.apk`](Website/OrbitLink.apk) to your phone and open it | Yes |
+| iPhone, iOS 17 or newer | Open `iOS-app/OrbitLink.xcodeproj` in Xcode, choose your team and iPhone, press Run | Yes, unless you swipe the app away |
+| Website | Put the `Website` folder on any host with HTTPS and open it in Chrome on Android | No, keep the page open |
+
+Your data goes straight to your own T-Embed. The apps do not store it or send it anywhere else.
+
+A GPS module also works: connect its TX to pin 44, RX to pin 43, 3.3V and GND. It shares those pins with the 2.4 GHz radio, so only one of them can be used at a time.
+
+![Orbit Link on iPhone](previews/image-1798665620449.png)
+![Orbit Link on Android](previews/android.png)
+
+## Build it yourself
+
+**Firmware** needs [PlatformIO](https://platformio.org):
+
+```bash
+cd Firmware
+pio run
+```
+
+The result is `.pio/build/orbit/firmware.bin`. Rename it to `Orbit.bin` and install it with Launcher. Do not use `pio run -t upload` if you want to keep Launcher, because that writes over it.
+
+**Android app** needs the Android SDK that comes with Android Studio. The script is written for macOS:
+
+```bash
+cd Android-app
+./build.sh
+```
+
+**iPhone app** needs Xcode. The project file is made from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen), which you only need if you add files.
+
+**Website** has no build step. Bluetooth in the browser needs HTTPS or `localhost`.
+
+| Folder | Contents |
+|---|---|
+| `Firmware` | The T-Embed firmware and the ready-made `Orbit.bin` |
+| `Android-app`, `iOS-app`, `Website` | The three versions of Orbit Link |
+| `previews` | Pictures of the screens |
+
+The messages between phone and T-Embed are defined in `Firmware/src/phonepkt.h`. Each app has its own `Packets` file that writes them.
+
+## Use it responsibly
+
+Use the recorder, remotes and card reader only with things you own or may use. Rules for listening and sending differ by country. Orbit sends only on common remote-control frequencies, only shows saved rolling codes (modern car keys and garage doors) without sending them, and does not copy cards.
+
+## Credits and licence
+
+Made by [nxtcoreee3](https://github.com/nxtcoreee3) with Claude, Anthropic's AI.
+
+The code is under the [MIT licence](LICENSE). The Claude logo and nxtcoreee3's profile picture in `Firmware/src/pics.h` are not covered by it and belong to their owners. Orbit is not an official product of Anthropic, LilyGO or Flipper Devices.
+
+Orbit is built with these libraries, each under its own licence: [LovyanGFX](https://github.com/lovyan03/LovyanGFX) (MIT and BSD), [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) (Apache 2.0), [IRremoteESP8266](https://github.com/crankyoldgit/IRremoteESP8266) (LGPL 2.1), [TinyGPSPlus](https://github.com/mikalhart/TinyGPSPlus) (LGPL), [Adafruit NeoPixel](https://github.com/adafruit/Adafruit_NeoPixel) (LGPL 3), [Adafruit PN532](https://github.com/adafruit/Adafruit-PN532) (BSD), [Adafruit BusIO](https://github.com/adafruit/Adafruit_BusIO) (MIT), [RotaryEncoder](https://github.com/mathertel/RotaryEncoder) (BSD) and the [Arduino core for ESP32](https://github.com/espressif/arduino-esp32) (LGPL 2.1).

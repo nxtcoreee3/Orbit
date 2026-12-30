@@ -1,0 +1,251 @@
+package com.nxtcoreee3.orbitlink;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothGatt;
+import android.bluetooth.BluetoothGattCallback;
+import android.bluetooth.BluetoothGattCharacteristic;
+import android.bluetooth.BluetoothGattDescriptor;
+import android.bluetooth.BluetoothGattService;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
+import android.bluetooth.le.BluetoothLeScanner;
+import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanFilter;
+import android.bluetooth.le.ScanResult;
+import android.bluetooth.le.ScanSettings;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.ParcelUuid;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/** Finds the T-Embed, pairs once and keeps the link up, also with the screen off. Everything runs on the main thread. */
+@SuppressLint("MissingPermission")  // allowed() is checked before Bluetooth is touched
+public final class LinkService extends Service {
+    enum State { OFF, BLUETOOTH_OFF, SEARCHING, CONNECTING, PAIRING, CONNECTED, NEEDS_FORGET }
+    static final UUID SERVICE = UUID.fromString("7a0e0001-6c1b-4b8e-9c55-0b17c0de0001"), INPUT = UUID.fromString("7a0e0002-6c1b-4b8e-9c55-0b17c0de0001"),
+            OUTPUT = UUID.fromString("7a0e0003-6c1b-4b8e-9c55-0b17c0de0001"), NOTIFY = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
+    static final String STOP = "stop", CHANGED = "changed";
+
+    // What the screen shows
+    static State state = State.OFF;
+    static int orbitBattery = -1;
+    static Sensors readings;
+    static Runnable onChange;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Map<Integer, byte[]> queue = new LinkedHashMap<>();
+    private SharedPreferences store;
+    private Sensors sensors;
+    private BluetoothAdapter adapter;
+    private BluetoothGatt gatt;
+    private BluetoothGattCharacteristic pipe, status;
+    private BluetoothLeScanner scanner;
+    private PowerManager.WakeLock awake;
+    private boolean wanted, writing;
+    private int wants, refused;
+    private long wroteAt, wait = 1000;
+
+    static SharedPreferences store(Context c) { return c.getSharedPreferences("link", MODE_PRIVATE); }
+    static boolean has(Context c, String permission) { return c.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED; }
+    /** Bluetooth may be used. Before Android 12, searching for devices counted as location. */
+    static boolean allowed(Context c) {
+        return Build.VERSION.SDK_INT >= 31 ? has(c, Manifest.permission.BLUETOOTH_SCAN) && has(c, Manifest.permission.BLUETOOTH_CONNECT) : has(c, Manifest.permission.ACCESS_FINE_LOCATION);
+    }
+    static boolean mayLocate(Context c) { return has(c, Manifest.permission.ACCESS_FINE_LOCATION) || has(c, Manifest.permission.ACCESS_COARSE_LOCATION); }
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override public void onCreate() {
+        store = store(this);
+        sensors = readings = new Sensors(this, store, this::send);
+        BluetoothManager m = getSystemService(BluetoothManager.class);
+        adapter = m == null ? null : m.getAdapter();
+        awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "orbitlink:link");
+        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("link", "Link to Orbit", NotificationManager.IMPORTANCE_LOW));
+        IntentFilter f = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
+        f.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+        registerReceiver(events, f);
+    }
+
+    @Override public int onStartCommand(Intent i, int flags, int id) {
+        String action = i == null ? null : i.getAction();
+        boolean on = foreground();
+        if (STOP.equals(action) || !on || !allowed(this) || adapter == null) { quit(); return START_NOT_STICKY; }
+        if (CHANGED.equals(action) && wanted) { if (state == State.CONNECTED) startSensors(); return START_STICKY; }
+        if (!wanted) { wanted = true; refused = 0; wait = 1000; look(); }
+        return START_STICKY;
+    }
+
+    @Override public void onDestroy() {
+        wanted = false; main.removeCallbacksAndMessages(null); unregisterReceiver(events);
+        close(); if (state != State.NEEDS_FORGET) set(State.OFF);
+    }
+    private void quit() { wanted = false; close(); set(State.OFF); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); }
+
+    // ---- the notification that keeps the link alive in the background
+    private boolean foreground() {
+        Notification n = notification();
+        try {
+            if (Build.VERSION.SDK_INT < 29) { startForeground(1, n); return true; }
+            int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
+            if (mayLocate(this)) try { startForeground(1, n, type | ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION); return true; } catch (RuntimeException ignored) { }  // restarted by Android in the background
+            startForeground(1, n, type);
+            return true;
+        } catch (RuntimeException e) { return false; }
+    }
+    private Notification notification() {
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, LinkService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this, "link").setSmallIcon(R.drawable.note).setColor(0xFF7DA2FF).setContentTitle(MainActivity.title(state)).setContentText(state == State.CONNECTED ? "Sharing your phone's sensors with Orbit" : MainActivity.detail(state))
+                .setContentIntent(open).setOngoing(true).setShowWhen(false).addAction(new Notification.Action.Builder(null, "Disconnect", stop).build()).build();
+    }
+    private void set(State s) {
+        boolean changed = state != s; state = s;
+        if (changed && wanted) getSystemService(NotificationManager.class).notify(1, notification());
+        if (onChange != null) onChange.run();
+    }
+
+    // ---- finding Orbit
+    private void look() {
+        main.removeCallbacks(again);
+        if (!wanted) return;
+        if (!adapter.isEnabled()) { set(State.BLUETOOTH_OFF); return; }
+        set(State.SEARCHING);
+        String known = store.getString("orbit", null);
+        if (known != null && gatt == null) open(adapter.getRemoteDevice(known), true);  // waits as long as it takes and costs almost no battery
+        scan(ScanSettings.SCAN_MODE_LOW_LATENCY);
+        main.postDelayed(calmer, 30000);
+    }
+    private final Runnable again = this::look, calmer = () -> { if (state != State.SEARCHING) return; stopScan(); if (store.getString("orbit", null) == null) scan(ScanSettings.SCAN_MODE_LOW_POWER); };
+
+    private void scan(int mode) {
+        stopScan();
+        scanner = adapter.getBluetoothLeScanner();
+        if (scanner != null) scanner.startScan(Collections.singletonList(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(SERVICE)).build()), new ScanSettings.Builder().setScanMode(mode).build(), found);
+    }
+    private void stopScan() { main.removeCallbacks(calmer); if (scanner != null && adapter.isEnabled()) scanner.stopScan(found); scanner = null; }
+    private final ScanCallback found = new ScanCallback() {
+        @Override public void onScanResult(int type, ScanResult r) { main.post(() -> { if (state == State.SEARCHING && scanner != null) { stopScan(); open(r.getDevice(), false); set(State.CONNECTING); } }); }
+    };
+
+    private void open(BluetoothDevice d, boolean patient) {
+        closeGatt();
+        gatt = d.connectGatt(this, patient, callbacks, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, main);
+    }
+    private void closeGatt() { BluetoothGatt g = gatt; gatt = null; pipe = status = null; if (g != null) { g.disconnect(); g.close(); } }
+    private void close() {
+        stopScan(); main.removeCallbacks(again); closeGatt(); sensors.stop(); queue.clear(); writing = false; orbitBattery = -1; wants = 0;
+        if (awake.isHeld()) awake.release();
+    }
+    private void lost() {
+        boolean bonded = gatt != null && gatt.getDevice().getBondState() == BluetoothDevice.BOND_BONDED;
+        if (state == State.PAIRING && bonded && ++refused >= 3) { forget(); return; }
+        close(); if (!wanted) return;
+        set(adapter.isEnabled() ? State.SEARCHING : State.BLUETOOTH_OFF);
+        main.postDelayed(again, wait); wait = Math.min(wait * 2, 15000);
+    }
+    /** Orbit no longer knows this phone, for example after it was reset. */
+    private void forget() { close(); store.edit().remove("orbit").apply(); set(State.NEEDS_FORGET); wanted = false; stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); }
+
+    private final BroadcastReceiver events = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(i.getAction())) {
+                int s = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, 0);
+                if (s == BluetoothAdapter.STATE_ON) { wait = 1000; look(); } else if (s == BluetoothAdapter.STATE_OFF && wanted) { close(); set(State.BLUETOOTH_OFF); }
+                return;
+            }
+            @SuppressWarnings("deprecation") BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+            if (gatt == null || state != State.PAIRING || !gatt.getDevice().equals(d)) return;
+            int s = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, 0);
+            if (s == BluetoothDevice.BOND_BONDED) ask();
+            else if (s == BluetoothDevice.BOND_NONE) quit();  // the question was declined
+        }
+    };
+
+    // ---- talking to Orbit
+    private void ask() { if (gatt != null && status != null && !gatt.readCharacteristic(status)) main.postDelayed(() -> { if (state == State.PAIRING && gatt != null && status != null && !gatt.readCharacteristic(status)) lost(); }, 500); }
+
+    private final BluetoothGattCallback callbacks = new BluetoothGattCallback() {
+        @Override public void onConnectionStateChange(BluetoothGatt g, int result, int now) {
+            if (g != gatt) return;
+            if (now == BluetoothProfile.STATE_CONNECTED) { stopScan(); set(State.CONNECTING); if (!g.discoverServices()) lost(); } else if (now == BluetoothProfile.STATE_DISCONNECTED) lost();
+        }
+        @Override public void onServicesDiscovered(BluetoothGatt g, int result) {
+            if (g != gatt) return;
+            BluetoothGattService s = g.getService(SERVICE);
+            pipe = s == null ? null : s.getCharacteristic(INPUT); status = s == null ? null : s.getCharacteristic(OUTPUT);
+            if (pipe == null || status == null) { lost(); return; }
+            pipe.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
+            set(State.PAIRING);
+            if (g.getDevice().getBondState() == BluetoothDevice.BOND_BONDED) ask(); else if (!g.getDevice().createBond()) ask();
+        }
+        @Override public void onServiceChanged(BluetoothGatt g) { if (g == gatt) g.discoverServices(); }
+        @Override public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] v, int result) { read(g, v, result); }
+        @SuppressWarnings("deprecation") @Override public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic c, int result) { if (Build.VERSION.SDK_INT < 33) read(g, c.getValue(), result); }
+        private void read(BluetoothGatt g, byte[] v, int result) {
+            if (g != gatt) return;
+            if (result != BluetoothGatt.GATT_SUCCESS) { if (g.getDevice().getBondState() == BluetoothDevice.BOND_BONDED) lost(); return; }
+            news(v);
+            if (state != State.PAIRING) return;
+            g.setCharacteristicNotification(status, true);
+            BluetoothGattDescriptor d = status.getDescriptor(NOTIFY);
+            if (d == null || !notifyOn(g, d)) ready();
+        }
+        @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int result) { if (g == gatt && state == State.PAIRING) ready(); }
+        @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] v) { if (g == gatt) news(v); }
+        @SuppressWarnings("deprecation") @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) { if (Build.VERSION.SDK_INT < 33 && g == gatt) news(c.getValue()); }
+        @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int result) { if (g == gatt) { writing = false; drain(); } }
+    };
+    @SuppressWarnings("deprecation") private static boolean notifyOn(BluetoothGatt g, BluetoothGattDescriptor d) {
+        if (Build.VERSION.SDK_INT >= 33) return g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == 0;
+        d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE); return g.writeDescriptor(d);
+    }
+
+    private void ready() {
+        refused = 0; wait = 1000;
+        store.edit().putString("orbit", gatt.getDevice().getAddress()).apply();
+        if (!awake.isHeld()) awake.acquire();
+        set(State.CONNECTED); startSensors();
+    }
+    private void startSensors() { sensors.start(store.getBoolean("location", true) && mayLocate(this), store.getBoolean("motion", true), wants); if (onChange != null) onChange.run(); }
+    private void news(byte[] v) {
+        if (v == null || v.length < 2) return;
+        orbitBattery = (v[0] & 255) <= 100 ? v[0] : -1;
+        if (v[1] != wants) { wants = v[1]; sensors.want(wants); gatt.requestConnectionPriority((wants & 2) != 0 ? BluetoothGatt.CONNECTION_PRIORITY_HIGH : BluetoothGatt.CONNECTION_PRIORITY_BALANCED); }
+        if (onChange != null) onChange.run();
+    }
+
+    /** Only the newest message of each kind waits, so a slow moment never builds up old data. */
+    private void send(int kind, byte[] message) { if (state != State.CONNECTED) return; queue.put(kind, message); if (!writing || SystemClock.elapsedRealtime() - wroteAt > 2000) drain(); }
+    @SuppressWarnings("deprecation") private void drain() {
+        if (gatt == null || pipe == null || queue.isEmpty()) return;
+        Iterator<Map.Entry<Integer, byte[]>> first = queue.entrySet().iterator(); Map.Entry<Integer, byte[]> next = first.next();
+        int kind = next.getKey(); byte[] m = next.getValue(); boolean ok;
+        first.remove(); writing = true; wroteAt = SystemClock.elapsedRealtime();
+        if (Build.VERSION.SDK_INT >= 33) ok = gatt.writeCharacteristic(pipe, m, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == 0; else { pipe.setValue(m); ok = gatt.writeCharacteristic(pipe); }
+        if (!ok) { writing = false; queue.putIfAbsent(kind, m); }  // busy: goes out with the next message
+    }
+}

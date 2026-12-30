@@ -1,0 +1,105 @@
+#include "cc1101.h"
+#include <driver/i2s.h>
+namespace cc {
+static SPISettings spi(4000000, MSBFIRST, SPI_MODE0);
+static RfMode mode = RF_OOK;
+
+static void sel() {
+  SPI.beginTransaction(spi); digitalWrite(PIN_CC_CS, LOW);
+  uint32_t t = micros(); while (digitalRead(PIN_MISO) && micros() - t < 2000) {}
+}
+static void des() { digitalWrite(PIN_CC_CS, HIGH); SPI.endTransaction(); }
+static void wr(uint8_t r, uint8_t v) { sel(); SPI.transfer(r); SPI.transfer(v); des(); }
+static uint8_t rdStatus(uint8_t r) { sel(); SPI.transfer(r | 0xC0); uint8_t v = SPI.transfer(0); des(); return v; }
+static void strobe(uint8_t s) { sel(); SPI.transfer(s); des(); }
+
+int version() { return rdStatus(0x31); }
+
+bool begin() {
+  pinMode(PIN_CC_GDO0, INPUT);
+  digitalWrite(PIN_CC_CS, HIGH); delayMicroseconds(40);
+  strobe(0x30); delay(2);  // SRES
+  int v = version();
+  if (v == 0 || v == 0xFF) return false;
+  wr(0x00, 0x2E); wr(0x02, 0x0D);              // GDO0 = async serial data
+  wr(0x03, 0x47); wr(0x07, 0x00); wr(0x08, 0x32);  // async serial, no packets
+  wr(0x0B, 0x06); wr(0x0C, 0x00);
+  wr(0x13, 0x00); wr(0x14, 0x00);
+  wr(0x17, 0x00); wr(0x18, 0x18);              // calibrate on idle -> rx/tx
+  wr(0x19, 0x18); wr(0x1A, 0x6C);
+  wr(0x20, 0xFB); wr(0x21, 0xB6);
+  wr(0x23, 0xE9); wr(0x24, 0x2A); wr(0x25, 0x00); wr(0x26, 0x1F);
+  wr(0x2C, 0x81); wr(0x2D, 0x35); wr(0x2E, 0x09);
+  setMode(RF_OOK);
+  return true;
+}
+
+void setMode(RfMode m, bool wide) {
+  mode = m;
+  strobe(0x36);
+  if (m == RF_OOK) {
+    wr(0x10, wide ? 0x17 : 0x67); wr(0x11, 0x32); wr(0x12, 0x30);  // 650 / 270 kHz filter
+    wr(0x1B, wide ? 0x07 : 0x03); wr(0x1C, 0x00); wr(0x1D, wide ? 0x91 : 0x40);
+    wr(0x21, 0xB6); wr(0x22, 0x11);
+  } else {
+    bool n = m == RF_FM_NARROW;
+    wr(0x10, n ? 0xF9 : 0x8A); wr(0x11, 0x83); wr(0x12, 0x00);  // 58 / 203 kHz, 2-FSK
+    wr(0x15, n ? 0x15 : 0x47);                                    // 5 / 47 kHz deviation
+    wr(0x1B, 0x43); wr(0x1C, 0x40); wr(0x1D, 0x91);
+    wr(0x21, n ? 0x56 : 0xB6); wr(0x22, 0x10);
+  }
+}
+
+bool legal(float f) { return (f >= 300 && f <= 348) || (f >= 387 && f <= 464) || (f >= 779 && f <= 928); }
+
+static void tune(float mhz) {
+  static int ant = -1;
+  int a = mhz < 350 ? 0 : mhz < 470 ? 1 : 2;
+  if (a != ant) { digitalWrite(PIN_ANT_SW1, a != 2); digitalWrite(PIN_ANT_SW0, a != 0); ant = a; delay(3); }
+  uint32_t w = (uint32_t)((double)mhz * 65536.0 / 26.0 + .5);
+  wr(0x0D, w >> 16); wr(0x0E, w >> 8); wr(0x0F, w);
+}
+void rx(float mhz) { strobe(0x36); tune(mhz); strobe(0x34); }
+int rssi() { int v = rdStatus(0x34); if (v >= 128) v -= 256; return v / 2 - 74; }
+void idle() { strobe(0x36); }
+
+void txBegin(float mhz) {
+  setMode(RF_OOK); tune(mhz);
+  sel(); SPI.transfer(0x7E); SPI.transfer(0x00); SPI.transfer(0xC0); des();  // PATABLE: off / on
+  wr(0x02, 0x2E);  // release GDO0 before we drive it
+  pinMode(PIN_CC_GDO0, OUTPUT); digitalWrite(PIN_CC_GDO0, LOW);
+  strobe(0x35); delay(2);
+}
+void txEnd() {
+  digitalWrite(PIN_CC_GDO0, LOW); strobe(0x36);
+  pinMode(PIN_CC_GDO0, INPUT); wr(0x02, 0x0D);
+}
+}  // namespace cc
+
+namespace sampler {
+static volatile bool run = false, done = true;
+static Sink sink;
+static void task(void*) {
+  static uint32_t buf[256];
+  while (run) { size_t n = 0; i2s_read(I2S_NUM_0, buf, sizeof buf, &n, pdMS_TO_TICKS(50)); if (n) sink(buf, n / 4); }
+  done = true; vTaskDelete(nullptr);
+}
+bool start(Sink s) {
+  i2s_config_t c = {};
+  c.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX);
+  c.sample_rate = AUDIO_RATE; c.bits_per_sample = I2S_BITS_PER_SAMPLE_32BIT;
+  c.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
+  c.communication_format = I2S_COMM_FORMAT_STAND_I2S;
+  c.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
+  c.dma_buf_count = 8; c.dma_buf_len = 128;
+  if (i2s_driver_install(I2S_NUM_0, &c, 0, nullptr) != ESP_OK) return false;
+  i2s_pin_config_t p = {};
+  p.mck_io_num = p.bck_io_num = p.ws_io_num = p.data_out_num = I2S_PIN_NO_CHANGE;
+  p.data_in_num = PIN_CC_GDO0;
+  i2s_set_pin(I2S_NUM_0, &p);
+  sink = s; run = true; done = false;
+  xTaskCreatePinnedToCore(task, "sampler", 4096, nullptr, 10, nullptr, 0);
+  return true;
+}
+void stop() { if (!run) return; run = false; while (!done) delay(2); i2s_driver_uninstall(I2S_NUM_0); pinMode(PIN_CC_GDO0, INPUT); }
+}  // namespace sampler

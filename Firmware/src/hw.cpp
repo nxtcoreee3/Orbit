@@ -1,0 +1,289 @@
+#include "hw.h"
+#include "button.h"
+#include "cc1101.h"
+#include "phone.h"
+#include <Adafruit_NeoPixel.h>
+#include <Preferences.h>
+#include <WiFi.h>
+#include <RotaryEncoder.h>
+#include <SD.h>
+#include <Wire.h>
+#include <driver/i2s.h>
+#include <driver/rtc_io.h>
+#include <esp_sleep.h>
+#include <soc/rtc_cntl_reg.h>
+
+Lcd::Lcd() {
+  { auto c = _bus.config();
+    c.spi_host = SPI2_HOST; c.spi_mode = 0;
+    c.freq_write = 80000000; c.freq_read = 20000000;
+    c.spi_3wire = false; c.use_lock = true; c.dma_channel = SPI_DMA_CH_AUTO;
+    c.pin_sclk = PIN_SCK; c.pin_mosi = PIN_MOSI; c.pin_miso = PIN_MISO; c.pin_dc = PIN_LCD_DC;
+    _bus.config(c); _panel.setBus(&_bus); }
+  { auto c = _panel.config();
+    c.pin_cs = PIN_LCD_CS; c.pin_rst = -1; c.pin_busy = -1;
+    c.memory_width = 240; c.memory_height = 320;
+    c.panel_width = 170; c.panel_height = 320;
+    c.offset_x = 35; c.offset_y = 0;
+    c.invert = true; c.rgb_order = false; c.readable = false; c.bus_shared = true;
+    _panel.config(c); }
+  { auto c = _light.config();
+    c.pin_bl = PIN_LCD_BL; c.invert = false; c.freq = 12000; c.pwm_channel = 7;
+    _light.config(c); _panel.setLight(&_light); }
+  setPanel(&_panel);
+}
+
+Col mix(Col a, Col b, float t) {
+  t = constrain(t, 0.f, 1.f);
+  int k = t * 256;
+  int r = ((a >> 16 & 255) * (256 - k) + (b >> 16 & 255) * k) >> 8;
+  int g = ((a >> 8 & 255) * (256 - k) + (b >> 8 & 255) * k) >> 8;
+  int l = ((a & 255) * (256 - k) + (b & 255) * k) >> 8;
+  return (Col)(r << 16 | g << 8 | l);
+}
+Col hsv(float h, float s, float v) {
+  h = fmodf(h, 1.f); if (h < 0) h += 1;
+  float f = h * 6; int i = f; f -= i;
+  float p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f)), r, g, b;
+  switch (i % 6) { case 0: r=v;g=t;b=p;break; case 1: r=q;g=v;b=p;break; case 2: r=p;g=v;b=t;break;
+    case 3: r=p;g=q;b=v;break; case 4: r=t;g=p;b=v;break; default: r=v;g=p;b=q; }
+  return (Col)((int)(r * 255) << 16 | (int)(g * 255) << 8 | (int)(b * 255));
+}
+
+namespace hw {
+Lcd lcd;
+LGFX_Sprite cv(&lcd);
+Settings cfg;
+bool sdOk = false;
+int remoteLaunch = -1;
+uint32_t lightsAt = 0;
+bool fastCanvas = false;
+volatile bool i2cBusy = false;
+static Adafruit_NeoPixel ring(LEDS, PIN_LED, NEO_GRB + NEO_KHZ800);
+static RotaryEncoder enc(PIN_ENC_A, PIN_ENC_B, RotaryEncoder::LatchMode::TWO03);
+static Preferences prefs;
+static bool shotPending = false;
+
+static void readButtons(void*);
+static void IRAM_ATTR encIsr() { enc.tick(); }
+
+static void spkBegin() {
+  i2s_config_t c = {};
+  c.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX);
+  c.sample_rate = AUDIO_RATE;
+  c.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
+  c.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
+  c.communication_format = I2S_COMM_FORMAT_STAND_I2S;
+  c.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
+  c.dma_buf_count = 6; c.dma_buf_len = 256;
+  c.tx_desc_auto_clear = true;
+  i2s_driver_install(I2S_NUM_1, &c, 0, nullptr);
+  i2s_pin_config_t p = {};
+  p.mck_io_num = I2S_PIN_NO_CHANGE;
+  p.bck_io_num = PIN_SPK_BCLK; p.ws_io_num = PIN_SPK_LRCK;
+  p.data_out_num = PIN_SPK_DOUT; p.data_in_num = I2S_PIN_NO_CHANGE;
+  i2s_set_pin(I2S_NUM_1, &p);
+  i2s_zero_dma_buffer(I2S_NUM_1);
+}
+
+void spkWrite(const int16_t* m, size_t n, bool block) {
+  int16_t st[256];
+  while (n) {
+    size_t k = min(n, (size_t)128), w;
+    for (size_t i = 0; i < k; i++) {
+      int v = (int)m[i] * cfg.volume / 10;
+      st[i * 2] = st[i * 2 + 1] = (int16_t)v;
+    }
+    i2s_write(I2S_NUM_1, st, k * 4, &w, block ? pdMS_TO_TICKS(60) : 0);
+    m += k; n -= k;
+  }
+}
+void tick(int hz, int ms) {
+  if (!cfg.volume) return;
+  static int16_t b[1024];
+  int n = min(AUDIO_RATE * ms / 1000, 1024);
+  for (int i = 0; i < n; i++) b[i] = sinf(i * 6.2832f * hz / AUDIO_RATE) * 7000 * (1.f - (float)i / n);
+  spkWrite(b, n, false);
+}
+void quiet() { i2s_zero_dma_buffer(I2S_NUM_1); }
+
+void setBright(uint8_t b) { lcd.setBrightness(b); }
+
+void save() {
+  prefs.putUChar("bri", cfg.bright); prefs.putUChar("vol", cfg.volume);
+  prefs.putBool("led", cfg.leds); prefs.putBool("mph", cfg.mph);
+  prefs.putBool("onb", cfg.onboarded); prefs.putUInt("seen2", cfg.seen); prefs.putBool("phone", cfg.phone);
+}
+
+bool sdBegin() {
+  if (sdOk) return true;
+  sdOk = SD.begin(PIN_SD_CS, SPI, 16000000) && SD.cardType() != CARD_NONE;
+  if (sdOk && !SD.exists("/orbit")) SD.mkdir("/orbit");
+  return sdOk;
+}
+
+void begin() {
+  Serial.begin(115200);
+  Serial.setTxTimeoutMs(0);
+  pinMode(PIN_PWR, OUTPUT); digitalWrite(PIN_PWR, HIGH);
+  for (int p : {PIN_LCD_CS, PIN_SD_CS, PIN_CC_CS}) { pinMode(p, OUTPUT); digitalWrite(p, HIGH); }
+  pinMode(PIN_ANT_SW0, OUTPUT); pinMode(PIN_ANT_SW1, OUTPUT);
+  // 43/44 carry either an nRF24 or a GPS: hold a possible nRF24 off the shared bus, weakly.
+  pinMode(PIN_NRF_CS, INPUT_PULLUP); pinMode(PIN_NRF_CE, INPUT_PULLDOWN);
+  pinMode(PIN_IR_TX, OUTPUT); digitalWrite(PIN_IR_TX, LOW);
+  pinMode(PIN_OK, INPUT_PULLUP); pinMode(PIN_BACK, INPUT_PULLUP);
+  delay(20);
+
+  prefs.begin("orbit", false);
+  cfg.bright = prefs.getUChar("bri", 200); cfg.volume = prefs.getUChar("vol", 6);
+  cfg.leds = prefs.getBool("led", true); cfg.mph = prefs.getBool("mph", false);
+  cfg.onboarded = prefs.getBool("onb", false); cfg.seen = prefs.getUInt("seen2", 0); cfg.phone = prefs.getBool("phone", false);
+
+  SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI);  // before the LCD: this resets the SPI block
+  lcd.init();
+  lcd.setRotation(3);
+  lcd.setBrightness(0);
+  lcd.fillScreen(TFT_BLACK);
+  // The picture lives in fast internal RAM (109 KB). The slower external RAM is only the fallback.
+  cv.setPsram(false); cv.setColorDepth(16);
+  fastCanvas = cv.createSprite(W, H) != nullptr;
+  if (!fastCanvas) { cv.setPsram(true); if (!cv.createSprite(W, H)) Serial.println("ERR no canvas"); }
+
+  Wire.begin(PIN_SDA, PIN_SCL, 100000);
+  attachInterrupt(PIN_ENC_A, encIsr, CHANGE);
+  attachInterrupt(PIN_ENC_B, encIsr, CHANGE);
+  ring.begin(); ring.setBrightness(60); ring.clear(); ring.show();
+  spkBegin();
+  esp_timer_create_args_t ta = {}; ta.callback = readButtons; ta.name = "buttons";
+  esp_timer_handle_t th; if (esp_timer_create(&ta, &th) == ESP_OK) esp_timer_start_periodic(th, 5000);
+}
+
+static void console(In& in, bool& lights) {
+  while (Serial.available()) {
+    int c = Serial.read();
+    switch (c) {
+      case 'n': in.turn++; break;
+      case 'p': in.turn--; break;
+      case 'c': in.click = true; break;
+      case 'b': in.back = true; break;
+      case 'h': in.hold = true; break;
+      case 'l': lights = true; break;
+      case 'S': shotPending = true; break;
+      case 'G': { delay(3); int v = 0; while (isdigit(Serial.peek())) v = v * 10 + Serial.read() - '0'; remoteLaunch = v; in.back = true; break; }
+      case '?': Serial.printf("ORBIT heap=%u block=%u fast=%d psram=%u up=%lu sd=%d\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap(), fastCanvas, ESP.getFreePsram(), millis() / 1000, sdOk); break;
+    }
+  }
+}
+
+void serviceShot() {
+  if (!shotPending) return;
+  shotPending = false;
+  Serial.setTxTimeoutMs(250);
+  Serial.printf("\nSHOT %d %d\n", W, H);
+  const uint8_t* p = (const uint8_t*)cv.getBuffer();
+  size_t left = W * H * 2;
+  while (left) {
+    size_t n = Serial.write(p, min(left, (size_t)256));
+    if (!n) break;
+    p += n; left -= n;
+  }
+  Serial.flush();
+  Serial.setTxTimeoutMs(0);
+}
+
+// Holding the dial switches the light ring on any screen; the choice is remembered.
+void toggleLights() {
+  cfg.leds = !cfg.leds; lightsAt = millis() | 1; save();
+  if (!cfg.leds) { ring.clear(); ring.show(); }
+  tick(cfg.leds ? 1760 : 660, 40);
+}
+
+// Buttons are read every 5 ms on their own timer, so a press is never lost while a program is busy.
+static portMUX_TYPE evMux = portMUX_INITIALIZER_UNLOCKED;
+static uint8_t evClick = 0, evBack = 0, evSleep = 0, evLights = 0; static float holdPart = 0;
+float sleepHold() { return holdPart; }
+static void readButtons(void*) {
+  static Button okBtn, backBtn(500, 1700); uint32_t now = millis();
+  auto a = okBtn.step(!digitalRead(PIN_OK), now), b = backBtn.step(!digitalRead(PIN_BACK), now);
+  holdPart = backBtn.progress(now);
+  if (a == Button::NONE && b == Button::NONE) return;
+  portENTER_CRITICAL(&evMux);
+  if (a == Button::CLICK) evClick++; else if (a == Button::HOLD) evLights++;
+  if (b == Button::CLICK) evBack++; else if (b == Button::HOLD) evSleep++;
+  portEXIT_CRITICAL(&evMux);
+}
+
+In poll() {
+  static long last = 0;
+  In in;
+  long pos = enc.getPosition();
+  in.turn = last - pos;  // same direction as the launcher
+  last = pos;
+  bool lights = false, sleep = false;
+  auto take = [](uint8_t& n) { bool on = n; if (on) n--; return on; };
+  portENTER_CRITICAL(&evMux);
+  in.click = take(evClick); in.back = take(evBack); sleep = take(evSleep); lights = take(evLights);
+  portEXIT_CRITICAL(&evMux);
+  console(in, lights); phone::service();
+  if (sleep) { save(); sleepNow(); }
+  if (lights) toggleLights();
+  if (in.turn) tick(1800, 4);
+  if (in.click) tick(2600, 10);
+  if (in.back) tick(900, 12);
+  if (in.hold) tick(3200, 20);
+  return in;
+}
+void flushInput() { portENTER_CRITICAL(&evMux); evClick = evBack = 0; portEXIT_CRITICAL(&evMux); poll(); }
+
+static bool gauge(uint8_t reg, uint16_t& v) {
+  Wire.beginTransmission(0x55); Wire.write(reg);
+  if (Wire.endTransmission(false)) return false;
+  if (Wire.requestFrom(0x55, 2) != 2) return false;
+  v = Wire.read(); v |= Wire.read() << 8;
+  return true;
+}
+const Battery& battery() {
+  static Battery b; static uint32_t at = 0;
+  if (i2cBusy) return b;  // the NFC reader is using these wires
+  if (at && millis() - at < 4000) return b;
+  at = millis();
+  uint16_t s = 0, v = 0, i = 0;
+  b.ok = gauge(0x2C, s) && gauge(0x08, v) && gauge(0x0C, i);
+  if (b.ok) { b.pct = min<int>(s, 100); b.mv = v; b.ma = (int16_t)i; }
+  return b;
+}
+
+void led(int i, Col c) { ring.setPixelColor((i % LEDS + LEDS) % LEDS, cfg.leds ? c : 0); }
+void ledFill(Col c) { for (int i = 0; i < LEDS; i++) led(i, c); }
+void ledShow() { static uint32_t at; if (millis() - at < 15) return; at = millis(); ring.show(); }
+void ledMeter(float v, Col lo, Col hi) {
+  v = constrain(v, 0.f, 1.f) * LEDS;
+  for (int i = 0; i < LEDS; i++) led(i, mix(0, mix(lo, hi, i / 7.f), constrain(v - i, 0.f, 1.f)));
+  ledShow();
+}
+
+static void lightsOut() {
+  ring.clear(); ring.show(); lcd.setBrightness(0);
+}
+void toLauncher() {
+  lightsOut();
+  // A full chip reset (same as the RST button) goes back through the launcher's start screen.
+  SET_PERI_REG_MASK(RTC_CNTL_OPTIONS0_REG, RTC_CNTL_SW_SYS_RST);
+  delay(1000);
+  ESP.restart();
+}
+void sleepNow() {
+  // Everything off, then wait for the button to be let go: the same button wakes the device.
+  lcd.fillScreen(TFT_BLACK); lightsOut(); quiet();
+  digitalWrite(PIN_NFC_RST, LOW); pinMode(PIN_NFC_RST, OUTPUT);  // keeps the NFC chip in reset
+  phone::shutdown();
+  if (WiFi.getMode() != WIFI_OFF) WiFi.mode(WIFI_OFF);
+  cc::idle(); lcd.sleep();
+  while (!digitalRead(PIN_BACK) || !digitalRead(PIN_OK)) delay(10);
+  delay(60);
+  digitalWrite(PIN_PWR, LOW);
+  rtc_gpio_pullup_en((gpio_num_t)PIN_BACK);
+  esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_BACK, 0);
+  esp_deep_sleep_start();
+}
+}  // namespace hw
