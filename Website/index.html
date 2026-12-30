@@ -15,9 +15,10 @@ main { max-width: 32rem; margin: 0 auto; padding: max(1rem, env(safe-area-inset-
 canvas { display: block; width: 100%; height: 13rem; }
 h1 { font-size: 1.75rem; line-height: 1.2; text-align: center; margin: 0 0 .5rem; text-wrap: balance; }
 #detail { color: var(--dim); text-align: center; margin: 0 auto 1.5rem; max-width: 26rem; text-wrap: pretty; }
-button { width: 100%; min-height: 3.375rem; border: 0; border-radius: 1rem; font: inherit; font-weight: 600; background: var(--blue); color: #0a1024; cursor: pointer; }
+button, a.cta { width: 100%; min-height: 3.375rem; border: 0; border-radius: 1rem; font: inherit; font-weight: 600; background: var(--blue); color: #0a1024; cursor: pointer; }
+a.cta { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 button.quiet { background: var(--card); color: var(--text); }
-button:active { opacity: .75; } :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+button:active, a.cta:active, a.app:active { opacity: .75; } :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 #error { color: var(--gold); text-align: center; margin: .75rem 0 0; } #error:empty { display: none; }
 dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .75rem; margin: 1.5rem 0 0; }
 dl div { background: var(--card); border-radius: 1rem; padding: .8rem .95rem; min-width: 0; }
@@ -25,7 +26,8 @@ dt { color: var(--dim); font-size: .875rem; } dd { margin: .15rem 0 0; font-size
 section { margin-top: 2.5rem; } h2 { font-size: 1.25rem; margin: 0 0 .5rem; }
 ol { padding-left: 1.3rem; margin: 0; } li { margin: .4rem 0; } p { margin: .5rem 0; }
 a { color: var(--blue); } a.app { display: flex; justify-content: space-between; gap: 1rem; align-items: center; background: var(--card); border-radius: 1rem; padding: 1rem; text-decoration: none; color: var(--text); font-weight: 600; margin-top: .75rem; }
-a.app span { color: var(--blue); } .small { color: var(--dim); font-size: .9375rem; } [hidden] { display: none !important; }
+a.app small { display: block; color: var(--dim); font-size: .875rem; font-weight: 400; } a.app span { color: var(--blue); }
+summary { cursor: pointer; color: var(--blue); min-height: 2.75rem; display: flex; align-items: center; margin-top: .5rem; } summary::before { content: "+"; width: 1.3rem; } details[open] summary::before { content: "\2212"; } .small { color: var(--dim); font-size: .9375rem; } [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -33,6 +35,7 @@ a.app span { color: var(--blue); } .small { color: var(--dim); font-size: .9375r
   <canvas id="planet" aria-hidden="true"></canvas>
   <div role="status"><h1 id="title">Connect to Orbit</h1><p id="detail"></p></div>
   <button id="go">Connect</button>
+  <a id="get" class="cta" href="#apps" hidden></a>
   <p id="error" role="alert"></p>
   <dl id="readings" hidden>
     <div><dt>Speed</dt><dd id="r-speed"></dd></div><div><dt>GPS accuracy</dt><dd id="r-acc"></dd></div>
@@ -40,16 +43,22 @@ a.app span { color: var(--blue); } .small { color: var(--dim); font-size: .9375r
   </dl>
   <section>
     <h2>How to connect</h2>
-    <ol><li>On your T-Embed, open Orbit and choose Phone Link.</li><li>Tap Connect here and pick Orbit from the list.</li><li>Allow pairing, location and motion when your phone asks.</li></ol>
+    <ol><li>On your T-Embed, open Orbit and choose Phone Link. No Orbit yet? <a href="https://github.com/nxtcoreee3/Orbit#install-the-firmware">Get it on GitHub</a>.</li><li>Tap Connect on this page or in the app. On this page, pick Orbit from the list.</li><li>Allow pairing, location and motion when your phone asks.</li></ol>
     <p>Then open Speedometer, GPS Explorer or Motion Lab on the T-Embed. They use your phone by themselves.</p>
   </section>
-  <section>
-    <h2>Want it to run in the background?</h2>
-    <p>A website can only share sensors while it is open with the screen on. The apps keep going when your phone is locked, and add steps, height and air pressure where your phone has them.</p>
-    <a class="app" id="apk" href="OrbitLink.apk" download>Orbit Link for Android<span>Download</span></a>
-    <p class="small">The iPhone app and all source code are on <a href="https://github.com/nxtcoreee3/Orbit">GitHub</a>, with install steps.</p>
+  <section id="apps">
+    <h2>Get the app</h2>
+    <p>The apps are ready to install, with nothing to build. They keep going when your phone is locked, and add steps, height and air pressure where your phone has them. This page only works while it is open with the screen on.</p>
+    <a class="app" id="apk" href="OrbitLink.apk" download><div>Orbit Link for Android<small>Android 8 or newer, APK</small></div><span>Download</span></a>
+    <a class="app" id="ipa" href="OrbitLink.ipa" download><div>Orbit Link for iPhone<small>iOS 17 or newer, IPA</small></div><span>Download</span></a>
+    <details><summary>How to install on Android</summary>
+      <ol><li>Download the APK on your phone and open it.</li><li>Allow your browser to install apps if Android asks, then tap Install.</li></ol></details>
+    <details id="ios"><summary>How to install on iPhone</summary>
+      <p>The app is not in the App Store, so a sideloading tool signs it with your own Apple Account.</p>
+      <ol><li>On a computer, download the IPA and install <a href="https://sideloadly.io">Sideloadly</a> or <a href="https://altstore.io">AltStore</a>.</li><li>Connect your iPhone, choose the IPA in the tool and sign in with your Apple Account.</li><li>If your iPhone asks, turn on Developer Mode under Settings, Privacy &amp; Security, and trust your account under Settings, General, VPN &amp; Device Management.</li></ol>
+      <p>With a free Apple Account, refresh the app in the same tool every 7 days.</p></details>
   </section>
-  <section><p class="small">Your data goes straight to your T-Embed over Bluetooth. This page does not store it or send it anywhere else.</p></section>
+  <section><p class="small">Your data goes straight to your T-Embed over Bluetooth. This page does not store it or send it anywhere else. Orbit is open source: <a href="https://github.com/nxtcoreee3/Orbit">see the code on GitHub</a>.</p></section>
 </main>
 <script type="module">
 import {Link} from './link.js';
@@ -63,8 +72,10 @@ const words = {
 };
 const link = new Link(draw), mph = /-(US|GB|LR|MM)$/.test(navigator.language);
 function draw() {
-  const no = !Link.supported, [title, detail] = no ? (apple ? ['Use the iPhone app', 'Safari cannot use Bluetooth, so this page cannot reach your T-Embed. The Orbit Link app for iPhone can.'] : ['This browser has no Bluetooth', 'Open this page in Chrome on an Android phone, or install the Android app below.']) : words[link.state];
+  const no = !Link.supported, [title, detail] = no ? (apple ? ['Use the iPhone app', 'Safari cannot use Bluetooth, so this page cannot reach your T-Embed. The Orbit Link app for iPhone can.'] : ['This browser has no Bluetooth', 'Open this page in Chrome on an Android phone, or install the app below.']) : words[link.state];
   if ($('title').textContent !== title) $('title').textContent = title; if ($('detail').textContent !== detail) $('detail').textContent = detail;
+  const own = no && (apple ? 'ipa' : /Android/.test(navigator.userAgent) ? 'apk' : ''); $('get').hidden = !own;
+  if (own && !$('get').textContent) { $('get').textContent = own === 'ipa' ? 'Get the iPhone app' : 'Download for Android'; if (own === 'apk') { $('get').href = 'OrbitLink.apk'; $('get').download = ''; } else $('ios').open = true; }
   $('go').hidden = no; const label = link.state === 'off' ? 'Connect' : link.state === 'connected' ? 'Disconnect' : 'Cancel'; $('go').textContent = label; $('go').className = link.state === 'off' ? '' : 'quiet';
   if ($('error').textContent !== link.error) $('error').textContent = link.error;
   $('readings').hidden = link.state !== 'connected'; const p = link.position;

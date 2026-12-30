@@ -22,7 +22,18 @@ It starts from [Launcher](https://github.com/bmorcelli/Launcher), next to your o
 
 ![Speedometer, GPS, Motion Lab and settings](previews/image-1798665202822.jpg)
 
-## Install
+## Downloads
+
+Everything is ready to install, so you do not need to build anything.
+
+| Download | For |
+|---|---|
+| [`Orbit.bin`](Firmware/Orbit.bin) | The firmware for your T-Embed CC1101 Plus |
+| [`OrbitLink.apk`](Website/OrbitLink.apk) | The phone app for Android 8 or newer |
+| [`OrbitLink.ipa`](Website/OrbitLink.ipa) | The phone app for iPhone, iOS 17 or newer |
+| [nxtcoreee3.github.io/Orbit](https://nxtcoreee3.github.io/Orbit/) | The website: connect from Chrome on Android with nothing to install, or get the apps |
+
+## Install the firmware
 
 1. Install [Launcher](https://github.com/bmorcelli/Launcher) on your T-Embed if you do not have it yet.
 2. Copy [`Firmware/Orbit.bin`](Firmware/Orbit.bin) to your SD card, or upload it through Launcher's web page (WUI).
@@ -44,22 +55,30 @@ To update later, copy the new file over the old one and pick **Update Orbit** in
 
 The T-Embed has no GPS or motion sensor. The Orbit Link app sends your phone's position, compass, motion, height, steps and time over Bluetooth. Open **Phone Link** in Orbit, then tap **Connect** in the app.
 
-| Version | How to get it | Works in the background |
+| Version | How to install | Works in the background |
 |---|---|---|
-| Android 8 or newer | Copy [`Website/OrbitLink.apk`](Website/OrbitLink.apk) to your phone and open it | Yes |
-| iPhone, iOS 17 or newer | Install [`iOS-app/OrbitLink.ipa`](iOS-app/OrbitLink.ipa) with a sideloading tool (see below), or run `iOS-app/OrbitLink.xcodeproj` from Xcode | Yes, unless you swipe the app away |
-| Website | Put the `Website` folder on any host with HTTPS and open it in Chrome on Android | No, keep the page open |
+| Android | Open [`OrbitLink.apk`](Website/OrbitLink.apk) on your phone and tap Install | Yes |
+| iPhone | Install [`OrbitLink.ipa`](Website/OrbitLink.ipa) with a sideloading tool, see below | Yes, unless you swipe the app away |
+| Website | Open [nxtcoreee3.github.io/Orbit](https://nxtcoreee3.github.io/Orbit/) in Chrome on Android | No, keep the page open |
 
-**Installing the IPA:** it is not signed, so an iPhone does not open it directly. A sideloading tool such as [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) signs it with your own Apple Account and installs it. With a free account, the app has to be refreshed every 7 days.
+**On iPhone:** the app is not in the App Store, so a sideloading tool signs it with your own Apple Account.
 
-Your data goes straight to your own T-Embed. The apps do not store it or send it anywhere else.
+1. On a computer, download `OrbitLink.ipa` and install [Sideloadly](https://sideloadly.io) or [AltStore](https://altstore.io).
+2. Connect your iPhone, choose the IPA in the tool and sign in with your Apple Account.
+3. If your iPhone asks, turn on **Developer Mode** under Settings, Privacy & Security, and trust your account under Settings, General, VPN & Device Management.
+
+With a free Apple Account, refresh the app in the same tool every 7 days. The website cannot connect from an iPhone, because Safari does not support Bluetooth.
+
+Your data goes straight to your own T-Embed. The apps and the website do not store it or send it anywhere else.
 
 A GPS module also works: connect its TX to pin 44, RX to pin 43, 3.3V and GND. It shares those pins with the 2.4 GHz radio, so only one of them can be used at a time.
 
 ![Orbit Link on iPhone](previews/image-1798665620449.png)
 ![Orbit Link on Android](previews/android.png)
 
-## Build it yourself
+## Build it yourself (optional)
+
+You only need this if you want to change the code.
 
 **Firmware** needs [PlatformIO](https://platformio.org):
 
@@ -79,12 +98,17 @@ cd Android-app
 
 **iPhone app** needs Xcode. The project file is made from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen), which you only need if you add files.
 
-**Website** has no build step. Bluetooth in the browser needs HTTPS or `localhost`.
+**Website** has no build step. Bluetooth in the browser needs HTTPS or `localhost`. The live site is the `gh-pages` branch, a copy of the `Website` folder. To publish changes:
+
+```bash
+git push origin "$(git subtree split --prefix Website main)":gh-pages
+```
 
 | Folder | Contents |
 |---|---|
 | `Firmware` | The T-Embed firmware and the ready-made `Orbit.bin` |
-| `Android-app`, `iOS-app`, `Website` | The three versions of Orbit Link |
+| `Android-app`, `iOS-app` | Source code of the Orbit Link apps |
+| `Website` | The website, with the ready-made `OrbitLink.apk` and `OrbitLink.ipa` |
 | `previews` | Pictures of the screens |
 
 The messages between phone and T-Embed are defined in `Firmware/src/phonepkt.h`. Each app has its own `Packets` file that writes them.
