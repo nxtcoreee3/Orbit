@@ -47,8 +47,10 @@ The T-Embed has no GPS or motion sensor. The Orbit Link app sends your phone's p
 | Version | How to get it | Works in the background |
 |---|---|---|
 | Android 8 or newer | Copy [`Website/OrbitLink.apk`](Website/OrbitLink.apk) to your phone and open it | Yes |
-| iPhone, iOS 17 or newer | Open `iOS-app/OrbitLink.xcodeproj` in Xcode, choose your team and iPhone, press Run | Yes, unless you swipe the app away |
+| iPhone, iOS 17 or newer | Install [`iOS-app/OrbitLink.ipa`](iOS-app/OrbitLink.ipa) with a sideloading tool (see below), or run `iOS-app/OrbitLink.xcodeproj` from Xcode | Yes, unless you swipe the app away |
 | Website | Put the `Website` folder on any host with HTTPS and open it in Chrome on Android | No, keep the page open |
+
+**Installing the IPA:** it is not signed, so an iPhone does not open it directly. A sideloading tool such as [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) signs it with your own Apple Account and installs it. With a free account, the app has to be refreshed every 7 days.
 
 Your data goes straight to your own T-Embed. The apps do not store it or send it anywhere else.
 
