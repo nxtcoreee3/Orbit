@@ -5,6 +5,7 @@ struct Face { int16_t p[4][3], n[3]; uint32_t c; };  // corners in 1/4096, unit 
 struct Mesh {
   std::vector<Face> f;
   uint8_t layer = 0;  // 1 = detail stuck on the front, always painted over layer 0 when seen from the front
+  bool glass = false;  // faces added while true are drawn semi-transparent, so solid parts behind show through
   void quad(V3 a, V3 b, V3 c, V3 d, V3 from, Col col);
   void box(float cx, float cy, float cz, float sx, float sy, float sz, Col c, float rotZ = 0);
   void cyl(V3 a, V3 b, float ra, float rb, int n, Col c, Col cap);
@@ -46,6 +47,13 @@ void home();
 void splash();
 void tutorial();
 void spinner(int x, int y, Col c);
+int chooseMenu(const char* title, const char* const* items, int n, Col accent);  // vertical dial menu; -1 if cancelled
+void nameEditor(char* buf, int maxlen, Col accent);  // dial text entry, edits buf in place (needs maxlen+1 bytes)
+// Light ring effects, shared by Light Show and the always-on ambient light.
+extern const char* const lightName[];
+extern const int lightCount;
+Col lightColor(int mode, int i, float hue);  // colour for LED i of an effect, animated by t
+void ambientLeds();                           // paints the kept effect (cfg.lightFx) onto the ring; nothing if 0
 }
 #define F_S (&fonts::DejaVu9)
 #define F_M (&fonts::DejaVu12)

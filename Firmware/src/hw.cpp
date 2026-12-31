@@ -53,6 +53,8 @@ Col hsv(float h, float s, float v) {
 namespace hw {
 Lcd lcd;
 LGFX_Sprite cv(&lcd);
+static LGFX_Sprite back(&lcd);   // second copy in PSRAM, transferred by DMA while the next frame is drawn
+static bool haveBack = false;
 Settings cfg;
 bool sdOk = false;
 int remoteLaunch = -1;
@@ -109,10 +111,21 @@ void quiet() { i2s_zero_dma_buffer(I2S_NUM_1); }
 
 void setBright(uint8_t b) { lcd.setBrightness(b); }
 
+void flush() {
+  if (haveBack) {
+    lcd.waitDMA();                                              // let the previous transfer finish (usually already done)
+    memcpy(back.getBuffer(), cv.getBuffer(), (size_t)W * H * 2);
+    back.pushSprite(0, 0);                                      // starts a DMA from the back-buffer; cv is free to draw again
+  } else {
+    cv.pushSprite(0, 0); lcd.waitDMA();                         // no PSRAM buffer: plain blocking push
+  }
+}
+
 void save() {
   prefs.putUChar("bri", cfg.bright); prefs.putUChar("vol", cfg.volume);
   prefs.putBool("led", cfg.leds); prefs.putBool("mph", cfg.mph);
   prefs.putBool("onb", cfg.onboarded); prefs.putUInt("seen2", cfg.seen); prefs.putBool("phone", cfg.phone);
+  prefs.putUChar("lfx", cfg.lightFx); prefs.putUChar("lbri", cfg.lightBri); prefs.putFloat("lhue", cfg.lightHue); prefs.putBool("aod", cfg.aod);
 }
 
 bool sdBegin() {
@@ -138,6 +151,7 @@ void begin() {
   cfg.bright = prefs.getUChar("bri", 200); cfg.volume = prefs.getUChar("vol", 6);
   cfg.leds = prefs.getBool("led", true); cfg.mph = prefs.getBool("mph", false);
   cfg.onboarded = prefs.getBool("onb", false); cfg.seen = prefs.getUInt("seen2", 0); cfg.phone = prefs.getBool("phone", false);
+  cfg.lightFx = prefs.getUChar("lfx", 0); cfg.lightBri = prefs.getUChar("lbri", 10); cfg.lightHue = prefs.getFloat("lhue", .5f); cfg.aod = prefs.getBool("aod", true);
 
   SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI);  // before the LCD: this resets the SPI block
   lcd.init();
@@ -148,6 +162,9 @@ void begin() {
   cv.setPsram(false); cv.setColorDepth(16);
   fastCanvas = cv.createSprite(W, H) != nullptr;
   if (!fastCanvas) { cv.setPsram(true); if (!cv.createSprite(W, H)) Serial.println("ERR no canvas"); }
+  // A PSRAM back-buffer lets the screen transfer run by DMA while the next frame is drawn into cv.
+  // Only worth it when cv itself is in fast internal RAM; otherwise fall back to a plain blocking push.
+  if (fastCanvas) { back.setPsram(true); back.setColorDepth(16); haveBack = back.createSprite(W, H) != nullptr; }
 
   Wire.begin(PIN_SDA, PIN_SCL, 100000);
   attachInterrupt(PIN_ENC_A, encIsr, CHANGE);

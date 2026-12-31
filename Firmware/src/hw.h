@@ -57,6 +57,10 @@ struct Settings {
   uint8_t bright = 200, volume = 6;  // volume 0..10
   bool leds = true, mph = false, onboarded = false, phone = false;  // phone = keep the phone link on
   uint32_t seen = 0;                 // which programs already showed their card
+  uint8_t lightFx = 0;               // 0 = menu default; else a Light Show effect (1-based) that stays on everywhere
+  uint8_t lightBri = 10;             // 1..10 overall brightness of the ambient light effect
+  float lightHue = .5f;              // colour for the Colour-picker effect
+  bool aod = true;                   // screen saver / always-on display when idle
 };
 
 struct In { int turn = 0; bool click = false, back = false, hold = false; };  // hold = help, from the USB console only
@@ -74,6 +78,7 @@ void flushInput();
 const Battery& battery();
 bool sdBegin();
 void setBright(uint8_t b);
+void flush();  // send the canvas to the screen (double-buffered when PSRAM allows, so the transfer overlaps the next frame)
 // LED ring
 void led(int i, Col c);
 void ledFill(Col c);

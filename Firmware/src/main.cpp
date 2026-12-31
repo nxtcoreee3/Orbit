@@ -25,6 +25,13 @@ static void iLib(Mesh& m) { static const Col c[] = {0xFF5C7A, 0xFFC145, 0x36D6C3
 static void iPhone(Mesh& m) { m.box(-.25f, 0, 0, 1.05f, 1.95f, .2f, 0x8FA3D6); m.layer = 1; m.box(-.25f, 0, -.12f, .88f, 1.7f, .04f, 0x10162A); m.layer = 2; for (int i = 0; i < 4; i++) m.box(-.45f + (i & 1) * .4f, -.4f + (i / 2) * .4f, -.15f, .26f, .26f, .03f, i == 0 ? 0x4ADE80 : i == 1 ? 0x5B8CFF : i == 2 ? GOLD : 0xFF6B7F); m.layer = 0; for (int i = 0; i < 2; i++) m.torus({.2f, -.3f, 0}, .75f + i * .32f, .06f, 6, 5, 0x4ADE80, 0x36B868, -.75f, .75f); }
 static void iMotion(Mesh& m) { m.torus({0, 0, 0}, 1.05f, .08f, 24, 5, 0x7DD3FC, 0x38BDF8); m.torus({0, 0, 0}, .82f, .07f, 22, 5, GOLD, 0xFF8A3D, 0, 6.2832f, true); m.ball({0, 0, 0}, .42f, 12, 8, 0xFF6B7F, 0xD94F66); m.box(0, 0, 0, .1f, 2.0f, .1f, WH); }
 
+static void iPlush(Mesh& m) { buildPlush(m); }
+static void iTrack(Mesh& m) { m.cyl({0, 0, .12f}, {0, 0, -.12f}, .9f, .9f, 20, 0xE6EAF2, 0xC2C9D8); m.layer = 1; m.torus({0, .5f, -.13f}, .18f, .05f, 12, 4, 0x2B3450, 0x2B3450); m.ball({0, -.1f, -.14f}, .2f, 8, 5, 0x3DA9FC, 0x2C8BDB); }
+static void iNet(Mesh& m) { for (int s = -1; s <= 1; s += 2) { m.cyl({s * .72f, -.7f, 0}, {s * .72f, .5f, 0}, .12f, .08f, 8, 0x2B3450, 0x5B8CFF); m.ball({s * .72f, .62f, 0}, .14f, 8, 5, 0xFFC145, 0xFF8A3D); } for (int i = 0; i < 3; i++) m.torus({0, .3f, 0}, .45f + i * .3f, .05f, 12, 4, 0x36D6C3, 0x2AB3A3, 3.6f, 5.82f); }
+static void iEmu(Mesh& m) { m.box(0, 0, 0, 1.8f, 1.15f, .12f, 0x7C5CFF); m.layer = 1; m.box(-.52f, .1f, -.08f, .42f, .32f, .05f, 0xFFC145); for (int i = 0; i < 3; i++) m.torus({.5f, 0, -.09f}, .2f + i * .18f, .04f, 10, 4, 0xFFFFFF, 0xDDE6FF, 5.0f, 6.9f); }
+static void iWeb(Mesh& m) { m.box(0, -.18f, 0, 1.7f, 1.0f, .12f, 0x1C2634); m.layer = 1; m.box(0, -.18f, -.07f, 1.42f, .76f, .04f, 0x0E1621); for (int i = 0; i < 3; i++) m.torus({0, .12f, -.1f}, .16f + i * .2f, .045f, 12, 4, 0x36C6FF, 0x2AA9E0, 3.93f, 5.5f); m.ball({0, .12f, -.11f}, .08f, 6, 4, 0x36C6FF, 0x2AA9E0); }
+static void iFreq(Mesh& m) { m.cyl({0, 0, .14f}, {0, 0, -.16f}, .55f, .5f, 20, 0x2A3550, 0xFFB13D); m.layer = 1; m.box(0, .34f, -.17f, .08f, .3f, .05f, 0xFFB13D); m.layer = 0; for (int i = 0; i < 3; i++) m.torus({0, 0, 0}, .74f + i * .22f, .05f, 14, 4, 0xFFC145, 0xFF8A3D, 3.93f, 5.5f); }
+
 App apps[] = {
   {"My Library", "Your remotes and files from the SD card", 0xFFC145,
    "Opens the Flipper folders on your SD card: remotes for TVs and fans, Sub-GHz signals, saved cards, and WiFi and Bluetooth files.",
@@ -79,9 +86,9 @@ App apps[] = {
    "Connect with Phone Link first. Turn to change the page. On the 3D page, press to make the phone face forward.",
    "Take the g-force meter on a swing or in a lift.", iMotion, appMotion},
   {"NFC Reader", "What is inside that card?", 0x34C98E,
-   "Reads NFC cards and tags, tells you what kind they are and shows links or text stored on them.",
-   "Hold a card flat against the back of the device until it beeps.",
-   "Scan an NFC sticker, a hotel key or a transit card.", iNfc, appNfc},
+   "Reads NFC cards and tags, tells you what kind they are and shows links or text stored on them. You can clone a card's ID and save it to replay later in NFC Emulate.",
+   "Hold a card flat against the back until it beeps. Then press to Save it (name it letter by letter) or scan another. Only the public ID is cloned, never a card's protected contents.",
+   "Scan a transit card, save it, then present its ID from NFC Emulate.", iNfc, appNfc},
   {"Infrared Remote", "Teach it your TV remote", 0xFF5C7A,
    "Learns buttons from any infrared remote and plays them back: TVs, lamps, fans and air conditioners.",
    "Press an empty button, point your remote at the device and press the key you want. After that, press to send it. Buttons are saved on the SD card.",
@@ -94,6 +101,30 @@ App apps[] = {
    "Colour effects for the light ring around the dial: rainbow, campfire, ocean, a reading lamp and more.",
    "Turn to change the effect. Hold the dial to switch the lights off or on, here or on any screen. In Colour picker, press and turn to choose your own.",
    "Put it on your desk as a campfire.", iLight, appLight},
+  {"Plush", "Orbit's seal, and your little pet", 0x8FD4FF,
+   "Meet Plush, Orbit's mascot seal. He is also a tiny pet: keep him fed, happy and rested. His needs drop slowly over real time, even while the device is off, so look in now and then.",
+   "Turn to choose Feed, Play, Nap or Pet, and press to do it. The bars on the right show how he feels. He remembers his mood between uses.",
+   "Feed him, then give him a pet and watch the hearts.", iPlush, appPlush},
+  {"Tracker Finder", "Spot hidden AirTags and tags", 0x8B5CF6,
+   "Looks for the Bluetooth beacons that lost-item trackers send out (Apple Find My, Samsung SmartTag, Tile, Google) and lists the ones near you, so you can check whether an unknown tracker is travelling with you.",
+   "Turn to choose a tracker and press to hunt it with a warmer/colder meter. A tracker seen for several minutes is flagged. This is a detector only: a single antenna cannot point a direction.",
+   "If one says \"following?\", move to another room and see if it stays with you.", iTrack, appTrackers},
+  {"Frequencies", "Save and name your radio channels", 0xFFB13D,
+   "Your own list of radio frequencies, kept between reboots. Save the ones you use, give each a name, and pick one as the active channel. Orbit Network's push-to-talk sends on whichever one you choose here.",
+   "Turn to a saved frequency and press for Use/Listen, Rename or Delete. Use tunes the radio and shows the signal. Pick \"Add a frequency\" to set a new one: turn to tune, press to save, then name it letter by letter.",
+   "Add 433.92 and name it \"Garage\", then choose it before opening Orbit Network.", iFreq, appFreqs},
+  {"Orbit Network", "Push-to-talk to other Orbits", 0x36D6C3,
+   "An experimental push-to-talk between Orbits over the Sub-GHz radio, with no WiFi or internet. It sends on the frequency you picked in Frequencies, so set both Orbits to the same channel. Short range and slow. Transmitting on these bands has local rules, so check yours.",
+   "Turn to the frequency row at the top and press to step through your saved channels. Turn to a message and press to send it. Messages from other Orbits appear in the list with their sender number.",
+   "Save a channel in Frequencies, set two Orbits to it, and send \"Ping\" from one.", iNet, appOrbitNet},
+  {"NFC Emulate", "Pretend to be a simple tag", 0x7C5CFF,
+   "Experimental. Makes the NFC chip act like a tag so a phone or reader detects a card. Present a random UID, or a card you cloned and saved in NFC Reader. It is limited: the tag is seen, but it does not serve any stored data.",
+   "Turn to choose the source: a random UID or one of your saved cloned cards. Press to re-arm, or for a new random UID. Hold a phone or reader against the back to see it react.",
+   "Clone a card in NFC Reader, then come here and turn to it.", iEmu, appNfcEmu},
+  {"Web Control", "A control panel in your browser", 0x36C6FF,
+   "Turns the T-Embed into its own WiFi hotspot with a small website: check the battery and memory, change the light ring and screen saver, and play HTML games served straight off the SD card. Copy a games pack into a folder called /games on the card first.",
+   "Join the Orbit-Setup WiFi on your phone (password orbit1234), then open the web address it shows. The top button stops the hotspot.",
+   "Drop a pile of HTML games into /games and open the arcade on your phone.", iWeb, appWeb},
   {"Device Check", "Is everything working?", 0x4ADE80,
    "Tests each part of the T-Embed and tells you what is connected.",
    "It starts by itself. Green is working, grey is an optional part that is not plugged in, red is a problem.",

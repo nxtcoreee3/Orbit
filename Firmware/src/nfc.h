@@ -2,7 +2,7 @@
 #include <Arduino.h>
 namespace nfc {
 enum { OFF, STARTING, READY, MISSING };
-struct Tag { String id, kind, info, tip; };
+struct Tag { String id, kind, info, tip; uint8_t uid[10] = {}; uint8_t uidLen = 0; };
 bool open();             // false while the previous visit is still finishing
 void close();            // returns at once
 int state();

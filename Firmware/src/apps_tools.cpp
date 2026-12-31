@@ -11,6 +11,7 @@
 #include <SD.h>
 #include <driver/i2s.h>
 #include <algorithm>
+#include <new>
 using hw::cv;
 using namespace ui;
 void gpsProbeStart(); bool gpsProbeStep(); void gpsProbeEnd();
@@ -19,7 +20,8 @@ void gpsProbeStart(); bool gpsProbeStep(); void gpsProbeEnd();
 struct IrKey { String proto; std::vector<uint16_t> raw; };
 void appIr() {
   static IrKey key[6]; static bool loaded = false; static IRrecv* rx = nullptr; static IRsend tx(PIN_IR_TX);
-  if (!rx) { rx = new IRrecv(PIN_IR_RX, 1024, 50, true); tx.begin(); }
+  if (!rx) { rx = new (std::nothrow) IRrecv(PIN_IR_RX, 1024, 50, true); if (rx) tx.begin(); }
+  if (!rx) { In in; while (frame(in, "Top button: back")) { message("Not enough memory for Infrared", "Please close other programs, switch the T-Embed off and on, then open Infrared again.", BAD); present(); } return; }
   if (!loaded && hw::sdBegin()) for (int i = 0; i < 6; i++) { File f = SD.open("/orbit/ir_" + String(i + 1) + ".txt"); if (!f) continue; key[i].proto = f.readStringUntil('\n'); while (f.available() && key[i].raw.size() < 1024) { int v = f.parseInt(); if (v > 0) key[i].raw.push_back(v); else break; } f.close(); } loaded = true;
   int sel = 0; bool learn = false; float flash = 0; String note = "Pick an empty button to teach it"; In in; decode_results r;
   for (;;) {
@@ -27,8 +29,14 @@ void appIr() {
     if (learn) {
       draw3d(cur->mesh, 84, 88, 40, t, -.3f); for (int i = 0; i < 4; i++) { float g = fmodf(t + i * .25f, 1); cv.drawCircle(84, 60, 10 + g * 50, mix(BAD, BG, g)); }
       textf(160, 48, TXT, F_B, lgfx::top_left, "Teaching button %d", sel + 1); text(160, 74, "Point your remote at", DIM, F_M); text(160, 90, "the top edge, 5 cm away,", DIM, F_M); text(160, 106, "and press a key once.", DIM, F_M);
-      if (rx->decode(&r)) { if (r.rawlen > 12 && !r.overflow) { uint16_t len = getCorrectedRawLength(&r); uint16_t* a = resultToRawArray(&r); key[sel].raw.assign(a, a + len); delete[] a; key[sel].proto = r.decode_type == UNKNOWN ? String("Unknown brand") : typeToString(r.decode_type); note = "Learned: " + key[sel].proto; learn = false; rx->disableIRIn(); hw::tick(1760, 80);
-          if (hw::sdBegin()) { String fn = "/orbit/ir_" + String(sel + 1) + ".txt"; File f = SD.open(fn, FILE_WRITE); if (f) { f.println(key[sel].proto); for (auto v : key[sel].raw) f.printf("%u ", v); f.close(); } } else note += " (no SD card, not saved)"; } else rx->resume(); }
+      if (rx->decode(&r)) {
+        uint16_t len = (r.rawlen > 12 && !r.overflow) ? getCorrectedRawLength(&r) : 0;
+        uint16_t* a = len ? resultToRawArray(&r) : nullptr;
+        if (a && len > 0 && len <= 1024) {
+          key[sel].raw.assign(a, a + len); delete[] a; key[sel].proto = r.decode_type == UNKNOWN ? String("Unknown brand") : typeToString(r.decode_type); note = "Learned: " + key[sel].proto; learn = false; rx->disableIRIn(); hw::tick(1760, 80);
+          if (hw::sdBegin()) { String fn = "/orbit/ir_" + String(sel + 1) + ".txt"; File f = SD.open(fn, FILE_WRITE); if (f) { f.println(key[sel].proto); for (auto v : key[sel].raw) f.printf("%u ", v); f.close(); } } else note += " (no SD card, not saved)";
+        } else { if (a) delete[] a; rx->resume(); }
+      }
       hw::ledFill(mix(0, BAD, .5f + .5f * sinf(t * 6))); hw::ledShow(); present(); continue;
     }
     sel = ((sel + in.turn) % 6 + 6) % 6; flash *= fade(.86f);
@@ -70,21 +78,77 @@ void appSound() {
 }
 
 // ---------------------------------------------------------------- Light Show
+// Effects, brightness and colour come from ui::lightColor / lightName so the always-on ambient
+// light shows exactly the same thing. "Keep on" writes the choice into Settings (cfg.lightFx).
 void appLight() {
-  static const char* nm[] = {"Rainbow", "Campfire", "Ocean", "Party", "Police toy", "Reading lamp", "Colour picker"}; int m = 0; bool pick = false; float hue = .5f, spin = 0; In in; Mesh rg;
-  while (frame(in, m == 6 ? (pick ? "Turn: colour    Press: done" : "Turn: effect    Press: choose a colour") : "Turn: change effect")) {
-    if (in.click && m == 6) pick = !pick; if (pick) hue += in.turn * .02f; else { m = ((m + in.turn) % 7 + 7) % 7; } spin += dt; Col px[LEDS];
-    for (int i = 0; i < LEDS; i++) switch (m) { case 0: px[i] = hsv(t * .25f + i / 8.f, 1, 1); break; case 1: px[i] = mix(0x601000, 0xFF9020, random(20, 100) / 100.f); break; case 2: px[i] = mix(0x001850, 0x20E0D0, .5f + .5f * sinf(t * 1.4f + i * .8f)); break; case 3: px[i] = hsv((int)(t * 5) * .37f + (i & 1) * .5f, 1, 1); break; case 4: px[i] = ((int)(t * 6) & 1) == (i < 4) ? 0xFF1020 : 0x1030FF; break; case 5: px[i] = 0xFFD9A0; break; default: px[i] = hsv(hue, 1, 1); }
-    for (int i = 0; i < LEDS; i++) { hw::led(i, px[i]); float a = i * .7854f + spin; int x = 104 + cosf(a) * 52, y = 90 + sinf(a) * 40; float z = .6f + .4f * sinf(a); for (int g = 3; g > 0; g--) cv.fillCircle(x, y, 7 * z + g * 4, mix(BG, px[i], .10f * (4 - g))); cv.fillCircle(x, y, 8 * z, px[i]); cv.fillCircle(x - 2, y - 2, 2, mix(px[i], 0xFFFFFFu, .7f)); }
-    hw::ledShow(); text(196, 66, nm[m], TXT, F_B); textf(196, 88, DIM, F_M, lgfx::top_left, "%d of 7", m + 1); if (!hw::cfg.leds) text(160, 140, "Hold the dial to turn the lights on", WARN, F_M, lgfx::top_center); present();
+  int m = hw::cfg.lightFx ? hw::cfg.lightFx - 1 : 0; bool keep = hw::cfg.lightFx != 0;
+  int field = 0; float spin = 0; In in;
+  while (frame(in, "Turn: change this    Press: next setting    Top button: back")) {
+    bool colour = m == lightCount - 1; int fields = colour ? 4 : 3;
+    if (field >= fields) field = 0;
+    if (in.click) field = (field + 1) % fields;
+    if (in.turn) {
+      if (field == 0) m = ((m + in.turn) % lightCount + lightCount) % lightCount;
+      else if (field == 1) keep = !keep;
+      else if (field == 2) hw::cfg.lightBri = constrain(hw::cfg.lightBri + in.turn, 1, 10);
+      else { hw::cfg.lightHue += in.turn * .02f; hw::cfg.lightHue -= floorf(hw::cfg.lightHue); }
+      hw::cfg.lightFx = keep ? m + 1 : 0; hw::save();
+    }
+    spin += dt; float b = hw::cfg.lightBri / 10.f; Col px[LEDS];
+    for (int i = 0; i < LEDS; i++) px[i] = mix(0, lightColor(m, i, hw::cfg.lightHue), b);
+    for (int i = 0; i < LEDS; i++) { hw::led(i, px[i]); float a = i * .7854f + spin; int x = 96 + cosf(a) * 46, y = 80 + sinf(a) * 36; float z = .6f + .4f * sinf(a); for (int g = 3; g > 0; g--) cv.fillCircle(x, y, 7 * z + g * 4, mix(BG, px[i], .10f * (4 - g))); cv.fillCircle(x, y, 8 * z, px[i]); cv.fillCircle(x - 2, y - 2, 2, mix(px[i], 0xFFFFFFu, .7f)); }
+    hw::ledShow();
+    text(186, 32, lightName[m], TXT, F_B); textf(186, 52, DIM, F_S, lgfx::top_left, "%d of %d effects", m + 1, lightCount);
+    text(186, 70, keep ? "stays on after you leave" : "only while this is open", keep ? GOOD : DIM, F_S);
+    if (!hw::cfg.leds) text(160, 110, "Hold the dial to turn the lights on", WARN, F_S, lgfx::top_center);
+    const char* fn[] = {"Effect", "Keep on", "Brightness", "Colour"}; char val[4][12];
+    strcpy(val[0], "turn"); strcpy(val[1], keep ? "yes" : "no"); snprintf(val[2], 12, "%d", hw::cfg.lightBri); strcpy(val[3], "");
+    int cw = 304 / fields;
+    for (int i = 0; i < fields; i++) {
+      int x = 8 + i * cw; bool on = i == field; panel(x, 128, cw - 4, 28, on ? cur->col : PANEL);
+      text(x + (cw - 4) / 2, 130, fn[i], on ? BG : DIM, F_S, lgfx::top_center);
+      if (i == 3) { int sw = (cw - 16) / 10; for (int k = 0; k < 10; k++) cv.fillRect(x + 6 + k * sw, 145, sw - 1, 7, hsv(k / 10.f, 1, 1)); cv.drawFastVLine(x + 6 + (int)(hw::cfg.lightHue * sw * 10), 143, 11, on ? BG : TXT); }
+      else text(x + (cw - 4) / 2, 143, val[i], on ? BG : TXT, F_S, lgfx::top_center);
+    }
+    present();
   }
+  hw::save();
 }
 
 // ---------------------------------------------------------------- Device Check
+// A little 3D model of the board itself, spun in the corner of Device Check.
+void buildTembed(Mesh& m) {
+  // A clear/smoked-case T-Embed: the internals sit behind a translucent shell, with the screen and
+  // knob proud at the front. The front of the model faces -z (toward the viewer). No external antenna.
+  const Col PCB = 0x1C6E46, BATT = 0xA6AEBD, CAN = 0x8893A4, CHIP = 0x0E141E, PORT = 0x6A7788,
+            SCR = 0x080C16, UI1 = 0x2BC7B4, BLU = 0x3DA9FC, KNOB = 0x39435E, STEEL = 0xC3CCDC;
+  // --- internals, solid, sitting behind the shell (+z, away from the viewer) ---
+  m.box(0, 0, .07f, 1.94f, 1.0f, .03f, PCB);                        // main board
+  m.box(-.22f, -.08f, .11f, 1.08f, .66f, .10f, BATT);              // battery pack
+  m.box(.52f, .26f, .05f, .40f, .34f, .07f, CAN);                 // CC1101 shield can
+  m.box(.12f, -.22f, .05f, .26f, .26f, .05f, CHIP);              // MCU
+  m.box(-.66f, .30f, .05f, .22f, .2f, .05f, CHIP);              // flash chip
+  m.cyl({.86f, -.34f, .04f}, {.86f, -.34f, .12f}, .15f, .15f, 12, 0x161F2B, 0x0A0E14);  // speaker
+  m.box(0, -.60f, .05f, .30f, .12f, .15f, PORT);               // USB-C at the bottom edge
+  // --- translucent smoked case around everything ---
+  m.glass = true;
+  m.box(0, 0, 0, 2.12f, 1.2f, .34f, 0xCBD5E4);
+  m.glass = false;
+  // --- screen, proud at the front (-z) so it reads crisp through the window ---
+  m.box(-.42f, 0, -.19f, 1.22f, .94f, .04f, SCR);
+  m.layer = 1;
+  m.box(-.42f, .34f, -.215f, 1.06f, .10f, .01f, UI1);   // top bar
+  m.box(-.72f, -.10f, -.215f, .22f, .46f, .01f, BLU);   // an icon on the screen
+  m.layer = 0;
+  // --- rotary knob, proud at the front, with its LED ring ---
+  m.cyl({.72f, -.02f, -.17f}, {.72f, -.02f, -.33f}, .33f, .29f, 18, KNOB, STEEL);
+  m.torus({.72f, -.02f, -.18f}, .40f, .045f, 18, 4, BLU, 0x2C8BDB);
+}
 void appCheck() {
   static const char* nm[] = {"Sub-GHz radio", "NFC reader", "2.4 GHz radio", "SD card", "GPS module", "Battery", "Memory, speed"}; bool asked = false; uint32_t since = 0; int8_t ok[7]; char d[7][36]; memset(ok, -1, 7); int at = 0; In in;
   while (frame(in, at < 7 ? "Checking..." : "Press: check again    Top button: back")) {
-    for (int i = 0; i < 7; i++) { int y = 25 + i * 19; panel(8, y, 304, 17, PANEL); if (ok[i] < 0) { if (i == at) { float a = t * 8; cv.fillCircle(20 + cosf(a) * 4, y + 8 + sinf(a) * 4, 2, cur->col); } else cv.fillCircle(20, y + 8, 2, LINE); } else cv.fillCircle(20, y + 8, 5, ok[i] == 1 ? GOOD : ok[i] == 2 ? DIM : BAD); text(34, y + 2, nm[i], TXT, F_M); if (ok[i] >= 0) text(304, y + 2, d[i], ok[i] == 0 ? BAD : DIM, F_M, lgfx::top_right); }
+    for (int i = 0; i < 7; i++) { int y = 25 + i * 19; panel(8, y, 196, 17, PANEL); if (ok[i] < 0) { if (i == at) { float a = t * 8; cv.fillCircle(20 + cosf(a) * 4, y + 8 + sinf(a) * 4, 2, cur->col); } else cv.fillCircle(20, y + 8, 2, LINE); } else cv.fillCircle(20, y + 8, 5, ok[i] == 1 ? GOOD : ok[i] == 2 ? DIM : BAD); text(34, y + 2, nm[i], TXT, F_S); if (ok[i] >= 0) text(200, y + 2, d[i], ok[i] == 0 ? BAD : DIM, F_S, lgfx::top_right); }
+    { static Mesh tb; static bool tbb = false; if (!tbb) { tbb = true; buildTembed(tb); } draw3d(tb, 260, 82, 40, t * 1.0f, -.30f, sinf(t * .7f) * .12f); text(260, 150, "T-Embed CC1101+", DIM, F_S, lgfx::top_center); }
     present(); if (at >= 7) { hw::ledFill(mix(0, GOOD, .3f)); hw::ledShow(); if (in.click) { memset(ok, -1, 7); at = 0; } continue; }
     switch (at) { case 0: ok[0] = cc::begin(); snprintf(d[0], 36, ok[0] ? "CC1101 v%d" : "no answer", cc::version()); cc::idle(); break; case 1: {  // the slow parts run in the background: look again on the next picture
         if (!asked) { asked = nfc::open(); continue; }
@@ -120,12 +184,12 @@ static void credits() {
 
 // ---------------------------------------------------------------- Settings
 void appSettings() {
-  static const char* nm[] = {"Screen brightness", "Speaker volume", "Light ring", "Speed units", "Show help cards again", "Credits", "Back to Launcher", "Sleep (top button wakes)"}; int sel = 0; bool edit = false; float scroll = 0; bool done = false; In in;
+  static const char* nm[] = {"Screen brightness", "Speaker volume", "Light ring", "Screen saver", "Speed units", "Show help cards again", "Credits", "Back to Launcher", "Sleep (top button wakes)"}; const int N = 9; int sel = 0; bool edit = false; float scroll = 0; bool done = false; In in;
   while (frame(in, edit ? "Turn: change    Press: done" : "Turn: choose    Press: select")) {
-    if (edit && sel == 0) { hw::cfg.bright = constrain(hw::cfg.bright + in.turn * 12, 15, 255); hw::setBright(hw::cfg.bright); } else if (edit) { hw::cfg.volume = constrain(hw::cfg.volume + in.turn, 0, 10); } else if (in.turn) { sel = constrain(sel + in.turn, 0, 7); done = false; }
-    if (in.click) switch (sel) { case 0: case 1: edit = !edit; hw::save(); break; case 2: hw::cfg.leds = !hw::cfg.leds; hw::save(); break; case 3: hw::cfg.mph = !hw::cfg.mph; hw::save(); break; case 4: hw::cfg.seen = 0; hw::cfg.onboarded = false; hw::save(); done = true; break; case 5: credits(); in = In(); hw::flushInput(); break; case 6: hw::save(); hw::toLauncher(); break; case 7: hw::save(); hw::sleepNow(); break; }
-    scroll += (constrain(sel - 2, 0, 3) * 26 - scroll) * ease(.3f); cv.setClipRect(0, 23, W, 134);
-    for (int i = 0; i < 8; i++) { int y = 26 + i * 26 - scroll; bool on = i == sel; panel(8, y, 304, 24, on ? (edit ? WARN : cur->col) : PANEL); text(18, y + 5, nm[i], on ? BG : TXT, F_M); Col c = on ? BG : DIM; if (i == 0) textf(302, y + 5, c, F_M, lgfx::top_right, "%d%%", hw::cfg.bright * 100 / 255); if (i == 1) textf(302, y + 5, c, F_M, lgfx::top_right, hw::cfg.volume ? "%d of 10" : "muted", hw::cfg.volume); if (i == 2) text(302, y + 5, hw::cfg.leds ? "on" : "off", c, F_M, lgfx::top_right); if (i == 3) text(302, y + 5, hw::cfg.mph ? "mph" : "km/h", c, F_M, lgfx::top_right); if (i == 4 && done) text(302, y + 5, "done", c, F_M, lgfx::top_right); }
+    if (edit && sel == 0) { hw::cfg.bright = constrain(hw::cfg.bright + in.turn * 12, 15, 255); hw::setBright(hw::cfg.bright); } else if (edit) { hw::cfg.volume = constrain(hw::cfg.volume + in.turn, 0, 10); } else if (in.turn) { sel = constrain(sel + in.turn, 0, N - 1); done = false; }
+    if (in.click) switch (sel) { case 0: case 1: edit = !edit; hw::save(); break; case 2: hw::cfg.leds = !hw::cfg.leds; hw::save(); break; case 3: hw::cfg.aod = !hw::cfg.aod; hw::save(); break; case 4: hw::cfg.mph = !hw::cfg.mph; hw::save(); break; case 5: hw::cfg.seen = 0; hw::cfg.onboarded = false; hw::save(); done = true; break; case 6: credits(); in = In(); hw::flushInput(); break; case 7: hw::save(); hw::toLauncher(); break; case 8: hw::save(); hw::sleepNow(); break; }
+    scroll += (constrain(sel - 2, 0, N - 5) * 26 - scroll) * ease(.3f); cv.setClipRect(0, 23, W, 134);
+    for (int i = 0; i < N; i++) { int y = 26 + i * 26 - scroll; bool on = i == sel; panel(8, y, 304, 24, on ? (edit ? WARN : cur->col) : PANEL); text(18, y + 5, nm[i], on ? BG : TXT, F_M); Col c = on ? BG : DIM; if (i == 0) textf(302, y + 5, c, F_M, lgfx::top_right, "%d%%", hw::cfg.bright * 100 / 255); if (i == 1) textf(302, y + 5, c, F_M, lgfx::top_right, hw::cfg.volume ? "%d of 10" : "muted", hw::cfg.volume); if (i == 2) text(302, y + 5, hw::cfg.leds ? "on" : "off", c, F_M, lgfx::top_right); if (i == 3) text(302, y + 5, hw::cfg.aod ? "on" : "off", c, F_M, lgfx::top_right); if (i == 4) text(302, y + 5, hw::cfg.mph ? "mph" : "km/h", c, F_M, lgfx::top_right); if (i == 5 && done) text(302, y + 5, "done", c, F_M, lgfx::top_right); }
     cv.clearClipRect(); hw::ledFill(mix(0, cur->col, .3f)); hw::ledShow(); present();
   }
   hw::save();
