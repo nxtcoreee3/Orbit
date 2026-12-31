@@ -99,6 +99,14 @@ void serviceShot();       // answers a pending screenshot request
 void toLauncher();
 void sleepNow();
 float sleepHold();        // 0..1 while the top button is held on its way to sleep
+bool dialDown();          // the dial is pressed right now, here or in Orbit Link
+extern bool ownDial;      // the program uses holding the dial itself, so it does not switch the lights
+void remote(int turn, uint8_t buttons);  // from Orbit Link: steps of the dial, and which buttons are down (1 dial, 2 top)
+// microphone, 16 kHz. It shares its hardware with the radio sampler: only one of them at a time
+bool micBegin();
+size_t micRead(int16_t* to, size_t n, int ms);  // returns how many samples it got
+void micEnd();
+bool wokeToRing();        // this start is the timer or the alarm waking Orbit from sleep
 }
 Col mix(Col a, Col b, float t);
 Col hsv(float h, float s, float v);

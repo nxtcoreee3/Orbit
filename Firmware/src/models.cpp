@@ -202,3 +202,52 @@ void buildPlush(Mesh& m) {
   }
   stick(2, {0, -.21f, -1.01f}, {.10f, .065f, .06f}, 9, 6, 0x4A5266, NOSE);                 // nose
 }
+
+// ---------------------------------------------------------------- Tools
+static void clockFace(Mesh& m, float y, float r, Col rim, Col rim2, float h, float mn) {  // a round clock looking forward; h and mn are the angles of the hands
+  m.cyl({0, y, .26f}, {0, y, -.14f}, r, r, 26, rim2, rim2); m.torus({0, y, -.14f}, r * .93f, r * .1f, 26, 6, rim, rim2);
+  m.layer = 1; m.cyl({0, y, -.13f}, {0, y, -.17f}, r * .86f, r * .85f, 26, WH, 0xE9EEF9);
+  m.layer = 2; for (int i = 0; i < 12; i++) { float a = i * .5236f; m.box(cosf(a) * r * .7f, y + sinf(a) * r * .7f, -.18f, r * (i % 3 ? .08f : .15f), r * .06f, .01f, i % 3 ? STEEL : K, a); }
+  auto hand = [&](float a, float l, float w, Col c) { bar3(m, 0, y, sinf(a) * l * r, y - cosf(a) * l * r, -.2f, w, .03f, c); }; hand(h, .4f, .1f, K); hand(mn, .6f, .07f, 0xFF5C5C);
+  m.cyl({0, y, -.2f}, {0, y, -.25f}, .08f, .07f, 10, K, K); m.layer = 0;
+}
+void iStop(Mesh& m) {
+  m.cyl({0, -.72f, .05f}, {0, -.95f, .05f}, .12f, .12f, 12, STEEL, STEEL); m.cyl({0, -.92f, .05f}, {0, -1.1f, .05f}, .24f, .24f, 16, GOLD, 0xFFD680);
+  m.box(.68f, -.6f, .05f, .22f, .2f, .2f, STEEL, -.785f); clockFace(m, .14f, .86f, 0x5CC8FF, 0x2A7FB8, 5.5f, .9f);
+}
+void iTimer(Mesh& m) {  // an hourglass
+  for (int s = -1; s <= 1; s += 2) { m.cyl({0, s * .98f, 0}, {0, s * .82f, 0}, .74f, .74f, 20, 0xFF8A5C, 0xFFB08A); for (int k = 0; k < 3; k++) { float a = k * 2.094f + .5f; if (s > 0) m.cyl({cosf(a) * .62f, .84f, sinf(a) * .62f}, {cosf(a) * .62f, -.84f, sinf(a) * .62f}, .055f, .055f, 8, 0xC95F38, 0xC95F38); } }
+  m.cyl({0, .8f, 0}, {0, .36f, 0}, .5f, .1f, 16, GOLD, 0xFFD680); m.cyl({0, .5f, 0}, {0, -.05f, 0}, .03f, .03f, 6, GOLD, GOLD); m.cyl({0, -.06f, 0}, {0, -.42f, 0}, .06f, .36f, 16, GOLD, 0xFFD680);
+  m.glass = true; m.cyl({0, .82f, 0}, {0, .4f, 0}, .56f, .5f, 18, 0xBFE4FF, 0xBFE4FF); m.cyl({0, .4f, 0}, {0, 0, 0}, .5f, .09f, 18, 0xBFE4FF, 0xBFE4FF); m.cyl({0, 0, 0}, {0, -.4f, 0}, .09f, .5f, 18, 0xBFE4FF, 0xBFE4FF); m.cyl({0, -.4f, 0}, {0, -.82f, 0}, .5f, .56f, 18, 0xBFE4FF, 0xBFE4FF); m.glass = false;
+}
+void iCount(Mesh& m) {  // a hand counter with a push button
+  m.cyl({.0f, -.62f, 0}, {.0f, -.98f, 0}, .2f, .2f, 14, STEEL, WH); m.torus({0, .98f, 0}, .2f, .05f, 14, 5, STEEL, 0x6D7A9C); m.cyl({0, .14f, .28f}, {0, .14f, -.2f}, .86f, .86f, 26, 0x3FB984, 0x3FB984); m.cyl({0, .14f, -.2f}, {0, .14f, -.28f}, .86f, .76f, 26, 0x6EE0AE, 0x4FCB95);
+  m.layer = 1; m.rbox(0, .08f, -.3f, 1.12f, .5f, .06f, .08f, INK, 0, .01f); m.layer = 2; for (int i = 0; i < 3; i++) m.rbox(-.34f + i * .34f, .08f, -.34f, .3f, .4f, .03f, .05f, WH, 0, .01f);
+  m.layer = 3; auto seg = [&](float x, int bits) { static const float S[7][3] = {{0, -.12f, 0}, {.06f, -.06f, 1}, {.06f, .06f, 1}, {0, .12f, 0}, {-.06f, .06f, 1}, {-.06f, -.06f, 1}, {0, 0, 0}}; for (int i = 0; i < 7; i++) if (bits >> i & 1) m.box(x + S[i][0], .08f + S[i][1], -.365f, S[i][2] ? .035f : .13f, S[i][2] ? .13f : .035f, .01f, i == 9 ? GOLD : INK); };
+  seg(-.34f, 0x3F); seg(0, 0x66); seg(.34f, 0x5B); m.layer = 0;
+}
+void iAlarm(Mesh& m) {
+  for (int s = -1; s <= 1; s += 2) { m.cyl({s * .5f, .78f, 0}, {s * .74f, 1.08f, 0}, .1f, .08f, 10, STEEL, STEEL); m.blob({s * .6f, -.68f, 0}, {.36f, .26f, .3f}, 14, 7, 0xFFD680, 0xE09A2A, s * .72f); }
+  m.torus({0, -.86f, 0}, .2f, .05f, 10, 5, STEEL, 0x6D7A9C, 3.1416f, 6.2832f); clockFace(m, .16f, .82f, 0xFF7A7A, 0xC94545, 3.7f, 0);
+}
+static void puff(Mesh& m, float x, float y, float z, float s, Col a, Col b) {
+  m.blob({x - .5f * s, y + .1f * s, z}, {.38f * s, .32f * s, .3f * s}, 12, 7, a, b); m.blob({x + .06f * s, y - .12f * s, z}, {.52f * s, .48f * s, .38f * s}, 14, 8, a, b); m.blob({x + .58f * s, y + .1f * s, z}, {.36f * s, .3f * s, .3f * s}, 12, 7, a, b); m.blob({x, y + .24f * s, z}, {.86f * s, .22f * s, .32f * s}, 14, 6, mix(a, b, .5f), b);
+}
+static void sun(Mesh& m, float x, float y, float z, float r) {
+  m.ball({x, y, z}, r, 16, 10, 0xFFE07A, 0xFFAE2E); for (int i = 0; i < 8; i++) { float a = i * .7854f; m.cyl({x + cosf(a) * r * 1.28f, y + sinf(a) * r * 1.28f, z}, {x + cosf(a) * r * 1.68f, y + sinf(a) * r * 1.68f, z}, r * .13f, r * .05f, 7, GOLD, GOLD); }
+}
+void iWeather(Mesh& m) { sun(m, .34f, -.36f, .3f, .46f); puff(m, -.16f, .34f, -.2f, .98f, WH, 0xAFC2E6); }
+void buildSky(Mesh& m, int k, bool day) {  // the kinds are in weather.h: sun, partly, cloud, fog, rain, snow, storm
+  auto moon = [&](float x, float y, float z, float r) { m.ball({x, y, z}, r, 16, 10, 0xF4F1DC, 0xB9B69E); m.layer = 1; m.ball({x - r * .3f, y - r * .25f, z - r * .86f}, r * .16f, 8, 5, 0xCFCBB2, 0xCFCBB2); m.ball({x + r * .32f, y + r * .2f, z - r * .86f}, r * .12f, 8, 5, 0xCFCBB2, 0xCFCBB2); m.layer = 0; };
+  if (k == 0) { if (day) sun(m, 0, 0, 0, .6f); else moon(0, 0, 0, .8f); return; }
+  if (k == 1) { if (day) { iWeather(m); return; } moon(.36f, -.36f, .3f, .5f); puff(m, -.16f, .34f, -.2f, .98f, WH, 0x8FA3CC); return; }
+  bool dark = k == 4 || k == 6; Col a = dark ? 0xB9C5DE : WH, b = dark ? 0x71809F : 0xAFC2E6; float y = k == 2 ? .05f : -.28f; if (k == 2) puff(m, .3f, -.3f, .4f, .8f, 0xC3CFE6, 0x8797B8); puff(m, 0, y, 0, 1.08f, a, b);
+  if (k == 3) for (int i = 0; i < 3; i++) m.rbox(i & 1 ? .12f : -.1f, .42f + i * .24f, 0, 1.6f - i * .2f, .1f, .16f, .05f, 0xC6D0E6);
+  if (k == 4) for (int i = 0; i < 5; i++) { float x = -.6f + i * .3f, t = .3f + (i & 1) * .26f; m.cyl({x, t, 0}, {x - .1f, t + .34f, 0}, .03f, .065f, 7, 0x7CCBFF, 0x3DA9FC); }
+  if (k == 5) for (int i = 0; i < 5; i++) m.ball({-.6f + i * .3f, .45f + (i & 1) * .32f, 0}, .1f, 9, 6, WH, 0xCFE4FF);
+  if (k == 6) { bar3(m, .16f, .14f, -.12f, .56f, -.1f, .15f, .12f, GOLD); bar3(m, -.12f, .56f, .16f, .56f, -.1f, .13f, .12f, GOLD); bar3(m, .16f, .56f, -.1f, 1.02f, -.1f, .13f, .12f, 0xFFD680); }
+}
+void gTools(Mesh& m) {  // a toolbox
+  m.torus({0, -.42f, 0}, .42f, .08f, 14, 6, STEEL, 0x6D7A9C, 3.1416f, 6.2832f); m.rbox(0, .46f, 0, 1.96f, .96f, .86f, .12f, 0xF0566B); m.rbox(0, -.18f, 0, 2.06f, .36f, .94f, .1f, 0xFF7C8C);
+  m.layer = 1; m.rbox(0, .06f, -.48f, .36f, .36f, .08f, .07f, GOLD, 0, .02f); for (int s = -1; s <= 1; s += 2) m.rbox(s * .66f, .06f, -.47f, .16f, .3f, .06f, .05f, STEEL, 0, .01f); m.box(0, .62f, -.44f, 1.5f, .07f, .02f, 0xC03A4E); m.layer = 0;
+}

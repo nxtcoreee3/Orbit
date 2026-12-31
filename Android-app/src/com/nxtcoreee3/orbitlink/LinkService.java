@@ -35,6 +35,9 @@ import android.os.Looper;
 import android.os.ParcelUuid;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
+import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -58,11 +61,15 @@ public final class LinkService extends Service {
     static Runnable onChange, onPicture;
     static Feed feed = Feed.OFF;
     static final Screen screen = new Screen();
+    /** What Orbit wants typed: 0 nothing, 1 a message, 2 a WiFi password, 3 a town, 4 a name. And how long it may be. */
+    static int typeKind, typeMax;
     private static LinkService running;
     private static boolean watching;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<Integer, byte[]> queue = new LinkedHashMap<>();
+    private final ArrayDeque<byte[]> orders = new ArrayDeque<>();  // buttons and text: every one counts, in this order
+    private int buttons;
     private SharedPreferences store;
     private Sensors sensors;
     private BluetoothAdapter adapter;
@@ -164,7 +171,7 @@ public final class LinkService extends Service {
     }
     private void closeGatt() { BluetoothGatt g = gatt; gatt = null; pipe = status = picture = null; feed = Feed.OFF; screen.reset(); if (g != null) { g.disconnect(); g.close(); } }
     private void close() {
-        stopScan(); main.removeCallbacks(again); closeGatt(); sensors.stop(); queue.clear(); writing = false; orbitBattery = -1; wants = 0;
+        stopScan(); main.removeCallbacks(again); closeGatt(); sensors.stop(); queue.clear(); orders.clear(); buttons = 0; typeKind = 0; writing = false; orbitBattery = -1; wants = 0; main.removeCallbacks(holding);
         if (awake.isHeld()) awake.release();
     }
     private void lost() {
@@ -280,18 +287,56 @@ public final class LinkService extends Service {
     private void news(byte[] v) {
         if (v == null || v.length < 2) return;
         orbitBattery = (v[0] & 255) <= 100 ? v[0] : -1;
+        typeKind = v.length >= 4 ? v[2] : 0; typeMax = v.length >= 4 ? v[3] & 255 : 0;
         if (v[1] != wants) { wants = v[1]; sensors.want(wants); pace(); }
         if (onChange != null) onChange.run();
+    }
+
+    // ---- using Orbit from the phone. The messages are explained in Firmware/src/phone.cpp.
+    static void turn(int steps) { LinkService s = running; if (s != null) s.order(new byte[]{5, (byte) Math.max(-20, Math.min(20, steps)), (byte) s.buttons}); }
+    /** 1 is the dial, 2 the top button. Orbit lets go by itself when the phone stops repeating it. */
+    static void press(int button, boolean down) {
+        LinkService s = running; if (s == null) return;
+        s.buttons = down ? s.buttons | button : s.buttons & ~button; s.order(new byte[]{5, 0, (byte) s.buttons});
+        s.main.removeCallbacks(s.holding); if (s.buttons != 0) s.main.postDelayed(s.holding, 500);
+    }
+    private final Runnable holding = new Runnable() { @Override public void run() { if (buttons == 0) return; order(new byte[]{5, 0, (byte) buttons}); main.postDelayed(this, 500); } };
+    /** The whole text every time. Older versions of it that have not gone out yet are dropped. */
+    static void type(String text, boolean done) {
+        LinkService s = running; if (s == null || typeKind == 0) return;
+        byte[] b = plain(text).getBytes(StandardCharsets.US_ASCII); int n = Math.min(b.length, typeMax);
+        s.orders.removeIf(m -> m[0] == 6); s.orders.add(new byte[]{6, 0});
+        for (int i = 0; i < n; i += 18) { int k = Math.min(18, n - i); byte[] m = new byte[2 + k]; m[0] = 6; m[1] = 1; System.arraycopy(b, i, m, 2, k); s.orders.add(m); }
+        s.order(new byte[]{6, (byte) (done ? 3 : 2)});
+    }
+    /** The T-Embed can only show plain letters: accents go, everything else it does not know becomes nothing. */
+    static String plain(String s) { return Normalizer.normalize(s.replace('\u2019', '\'').replace('\u2018', '\'').replace('\u201c', '"').replace('\u201d', '"').replace('\u2013', '-').replace('\u2014', '-').replace("\u2026", "...").replace("\u00df", "ss").replace('\u0142', 'l').replace('\u00f8', 'o'), Normalizer.Form.NFKD).replaceAll("[^ -~]", ""); }
+    private void order(byte[] m) {
+        if (state != State.CONNECTED) return;
+        byte[] last = orders.peekLast();  // a quick turn becomes one message
+        if (m[0] == 5 && last != null && last[0] == 5 && last[2] == m[2] && Math.abs(last[1] + m[1]) <= 20) last[1] += m[1]; else orders.add(m);
+        if (!writing || SystemClock.elapsedRealtime() - wroteAt > 2000) drain();
     }
 
     /** Only the newest message of each kind waits, so a slow moment never builds up old data. */
     private void send(int kind, byte[] message) { if (state != State.CONNECTED) return; queue.put(kind, message); if (!writing || SystemClock.elapsedRealtime() - wroteAt > 2000) drain(); }
     @SuppressWarnings("deprecation") private void drain() {
-        if (gatt == null || pipe == null || queue.isEmpty()) return;
+        if (gatt == null || pipe == null) return;
+        if (!orders.isEmpty()) {
+            writing = true; wroteAt = SystemClock.elapsedRealtime();
+            if (put(orders.peek(), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)) orders.poll(); else { writing = false; main.removeCallbacks(retry); main.postDelayed(retry, 30); }
+            return;
+        }
+        if (queue.isEmpty()) return;
         Iterator<Map.Entry<Integer, byte[]>> first = queue.entrySet().iterator(); Map.Entry<Integer, byte[]> next = first.next();
         int kind = next.getKey(); byte[] m = next.getValue(); boolean ok;
         first.remove(); writing = true; wroteAt = SystemClock.elapsedRealtime();
-        if (Build.VERSION.SDK_INT >= 33) ok = gatt.writeCharacteristic(pipe, m, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == 0; else { pipe.setValue(m); ok = gatt.writeCharacteristic(pipe); }
+        ok = put(m, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
         if (!ok) { writing = false; queue.putIfAbsent(kind, m); }  // busy: goes out with the next message
+    }
+    private final Runnable retry = () -> { if (!writing) drain(); };
+    @SuppressWarnings("deprecation") private boolean put(byte[] m, int how) {
+        if (Build.VERSION.SDK_INT >= 33) return gatt.writeCharacteristic(pipe, m, how) == 0;
+        pipe.setWriteType(how); pipe.setValue(m); return gatt.writeCharacteristic(pipe);
     }
 }

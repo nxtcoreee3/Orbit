@@ -1,4 +1,5 @@
 import CoreBluetooth
+import CoreGraphics
 import Foundation
 
 /// Finds the T-Embed, pairs once, and reconnects by itself from then on, also in the background.
@@ -10,10 +11,14 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     static let picture = CBUUID(string: "7A0E0004-6C1B-4B8E-9C55-0B17C0DE0001")
 
-    @Published private(set) var state: State = .off { didSet { if state != .connected { screenPipe = nil; if screen.state != .off { screen.stop() } } } }
+    @Published private(set) var state: State = .off { didSet { if state != .connected { screenPipe = nil; orders = []; sending = false; let go = holding; holding = nil; go?.invalidate(); buttons = 0; if typing != nil { typing = nil }; if screen.state != .off { screen.stop() } } } }
     @Published private(set) var orbitBattery: Int?
+    /// What Orbit wants typed right now, while its keyboard is open.
+    struct Typing: Equatable { enum Kind: UInt8 { case message = 1, password, town, name }; let kind: Kind, max: Int }
+    @Published private(set) var typing: Typing?
     let sensors: Sensors, screen = LiveScreen()
     private var central: CBCentralManager?, orbit: CBPeripheral?, pipe: CBCharacteristic?, screenPipe: CBCharacteristic?, watching = false, retry: Timer?
+    private var orders: [Data] = [], sending = false, buttons: UInt8 = 0, holding: Timer?
     private let store = UserDefaults.standard
     private var wanted: Bool { get { store.bool(forKey: "wanted") } set { store.set(newValue, forKey: "wanted") } }
 
@@ -57,7 +62,7 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         if on { screen.start(); if screenPipe.isNotifying { ask(true) } else { orbit.setNotifyValue(true, for: screenPipe) } } else { ask(false); screen.stop() }
         if on { retry = .scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] t in if self?.screen.state == .waiting { self?.ask(true) } else { t.invalidate() } } }
     }
-    private func ask(_ on: Bool) { if let orbit, let pipe { orbit.writeValue(Data([4, on ? 1 : 0]), for: pipe, type: .withResponse) } }
+    private func ask(_ on: Bool) { order(Data([4, on ? 1 : 0])) }
     private func arrived(_ d: Data) {
         guard watching else { return }
         switch screen.decoder.take(d) {
@@ -67,6 +72,44 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         case .nothing: break
         }
     }
+
+    // Using Orbit from the phone. The messages are explained in Firmware/src/phone.cpp. Every one counts, so they go out one after the other.
+    enum Button: UInt8 { case dial = 1, top = 2 }
+    func turn(_ steps: Int) { order(Data([5, UInt8(bitPattern: Int8(max(-20, min(20, steps)))), buttons])) }
+    /// Orbit lets go by itself when the phone stops repeating that a button is down.
+    func press(_ b: Button, _ down: Bool) {
+        buttons = down ? buttons | b.rawValue : buttons & ~b.rawValue; order(Data([5, 0, buttons]))
+        holding?.invalidate(); holding = nil
+        if buttons != 0 { holding = .scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in if let self { self.order(Data([5, 0, self.buttons])) } } }
+    }
+    /// The whole text every time. Older versions of it that have not gone out yet are dropped.
+    func type(_ text: String, done: Bool) {
+        guard let typing else { return }
+        let letters = Array(Self.plain(text).utf8.prefix(typing.max)); orders.removeAll { $0.first == 6 }; orders.append(Data([6, 0]))
+        for i in stride(from: 0, to: letters.count, by: 18) { orders.append(Data([6, 1] + letters[i..<min(i + 18, letters.count)])) }
+        order(Data([6, done ? 3 : 2]))
+    }
+    /// The T-Embed can only show plain letters: accents go, everything else it does not know is left out.
+    static func plain(_ s: String) -> String {
+        var t = s; for (a, b) in ["\u{2019}": "'", "\u{2018}": "'", "\u{201C}": "\"", "\u{201D}": "\"", "\u{2013}": "-", "\u{2014}": "-", "\u{2026}": "...", "ß": "ss", "ł": "l", "Ł": "L", "ø": "o", "Ø": "O"] { t = t.replacingOccurrences(of: a, with: b) }
+        return String(String.UnicodeScalarView(t.decomposedStringWithCompatibilityMapping.unicodeScalars.filter { $0.value >= 32 && $0.value < 127 }))
+    }
+    private func order(_ d: Data) {
+        guard state == .connected else { return }
+        if d[0] == 5, let last = orders.last, last[0] == 5, last[2] == d[2] {  // a quick turn becomes one message
+            let sum = Int(Int8(bitPattern: last[1])) + Int(Int8(bitPattern: d[1]))
+            if abs(sum) <= 20 { orders[orders.count - 1][1] = UInt8(bitPattern: Int8(sum)); return next() }
+        }
+        orders.append(d); next()
+    }
+    private func next() {
+        #if DEBUG
+        if orbit == nil { for o in orders { print("order", o.map { String($0) }.joined(separator: " ")) }; orders = []; return }
+        #endif
+        guard !sending, !orders.isEmpty, let orbit, let pipe else { return }
+        sending = true; orbit.writeValue(orders.removeFirst(), for: pipe, type: .withResponse)
+    }
+    func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) { if c.uuid == Self.input { sending = false; next() } }
 
     func centralManagerDidUpdateState(_ c: CBCentralManager) {
         switch c.state {
@@ -114,7 +157,7 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         if c.uuid == Self.picture { if let v = c.value { arrived(v) }; return }
         guard c.uuid == Self.output else { return }
         if error != nil { if state == .pairing { disconnect() }; return }
-        if let v = c.value, v.count >= 2 { orbitBattery = v[0] <= 100 ? Int(v[0]) : nil; sensors.wants = v[1] }
+        if let v = c.value, v.count >= 2 { orbitBattery = v[0] <= 100 ? Int(v[0]) : nil; sensors.wants = v[1]; let t = v.count >= 4 ? Typing.Kind(rawValue: v[2]).map { Typing(kind: $0, max: Int(v[3])) } : nil; if t != typing { typing = t } }
         if state != .connected { state = .connected; p.setNotifyValue(true, for: c); let w = sensors.wants; sensors.start(); sensors.wants = w; if screenPipe == nil { screen.state = .old } else if watching { watch(true) } }
     }
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
@@ -123,6 +166,10 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     func peripheral(_ p: CBPeripheral, didModifyServices s: [CBService]) { p.discoverServices([Self.service]) }
 
     #if DEBUG
-    func demo() { state = .connected; orbitBattery = 76 }
+    func demo() {
+        state = .connected; orbitBattery = 76; let a = CommandLine.arguments
+        if let i = a.firstIndex(of: "-picture"), let p = CGDataProvider(filename: a[i + 1]) { screen.image = CGImage(pngDataProviderSource: p, decode: nil, shouldInterpolate: false, intent: .defaultIntent); screen.state = .live }
+        if let i = a.firstIndex(of: "-type"), let k = UInt8(a[i + 1]).flatMap(Typing.Kind.init) { typing = Typing(kind: k, max: 56) }
+    }
     #endif
 }

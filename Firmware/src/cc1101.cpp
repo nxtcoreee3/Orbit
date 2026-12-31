@@ -74,6 +74,23 @@ void txEnd() {
   digitalWrite(PIN_CC_GDO0, LOW); strobe(0x36);
   pinMode(PIN_CC_GDO0, INPUT); wr(0x02, 0x0D);
 }
+
+// 2-FSK at 76.8 kbaud, 47.6 kHz to each side, 270 kHz filter
+static void dataMode() {
+  strobe(0x36); wr(0x10, 0x6B); wr(0x11, 0x83); wr(0x15, 0x47); wr(0x1B, 0x43); wr(0x1C, 0x40); wr(0x1D, 0x91); wr(0x21, 0xB6); wr(0x22, 0x10);
+}
+void dataRx(float mhz) { dataMode(); wr(0x12, 0x00); wr(0x08, 0x32); wr(0x02, 0x0D); pinMode(PIN_CC_GDO0, INPUT); tune(mhz); strobe(0x34); }
+void dataTx(float mhz) {
+  hw::lcd.waitDMA(); dataMode(); wr(0x12, 0x13); wr(0x13, 0x20); wr(0x04, 0xD3); wr(0x05, 0x91);  // 4 bytes of 1010..., then the sync word twice
+  wr(0x02, 0x2E); wr(0x08, 0x00); wr(0x07, 0x00); wr(0x06, 64); wr(0x3E, 0xC0); tune(mhz); strobe(0x3B);
+}
+static bool idleNow() { return (rdStatus(0x35) & 31) == 1 && (rdStatus(0x35) & 31) == 1; }  // twice, because the chip can change it while it is being read
+static bool waitIdle() { for (uint32_t t = micros(); micros() - t < 25000; delayMicroseconds(100)) if (idleNow()) return true; strobe(0x36); strobe(0x3B); return false; }
+bool dataSend(const void* p) {
+  hw::lcd.waitDMA(); bool ok = waitIdle(); const uint8_t* d = (const uint8_t*)p;
+  sel(); SPI.transfer(0x7F); for (int i = 0; i < 64; i++) SPI.transfer(d[i]); des(); strobe(0x35); delayMicroseconds(20); return ok;
+}
+void dataEnd() { hw::lcd.waitDMA(); waitIdle(); strobe(0x36); strobe(0x3B); wr(0x13, 0x00); wr(0x08, 0x32); wr(0x02, 0x0D); }
 }  // namespace cc
 
 namespace sampler {

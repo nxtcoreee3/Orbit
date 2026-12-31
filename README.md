@@ -1,30 +1,49 @@
 # Orbit
 T-Embed CC1101 Firmware for beginners
 
-![The eight categories in Orbit's 3D menu](previews/image-1798665166857.jpg)
+![The nine categories in Orbit's 3D menu](previews/image-1798665166857.jpg)
 
-Orbit turns the LilyGO T-Embed CC1101 Plus into a friendly toolbox with 25 programs in eight categories, animated 3D icons and a plain-language card for each program that says what it does, how to use it and something to try first.
+Orbit turns the LilyGO T-Embed CC1101 Plus into a friendly toolbox with 30 programs in nine categories, animated 3D icons and a plain-language card for each program that says what it does, how to use it and something to try first.
 
 It starts from [Launcher](https://github.com/bmorcelli/Launcher), next to your other firmware, and does not replace it.
 
-> **Status: early.** Orbit runs on a T-Embed CC1101 Plus. The newest parts (My Library, Phone Link, Motion Lab, sleep), static mode, the phone apps, the live screen and the Web Flasher have so far been tested with simulated hardware only. Please open an issue if something does not work.
+> **Status: early.** Orbit runs on a T-Embed CC1101 Plus. The newest parts (My Library, Phone Link, Motion Lab, sleep), static mode, the phone apps, the live screen, the Web Flasher, and everything new in 1.1 (talking and writing in Orbit Network, the Tools and the phone controls) have so far been tested with simulated hardware only. Please open an issue if something does not work.
 
 ## What is in it
 
 | Category | Programs |
 |---|---|
-| Radio | Radio Waves (live spectrum), Live Listen (hear signals through the speaker), Signal Recorder, Frequencies, Orbit Network (push-to-talk to other Orbits) |
+| Radio | Radio Waves (live spectrum), Live Listen (hear signals through the speaker), Signal Recorder, Frequencies, Orbit Network (talk and write to other Orbits) |
 | NFC Cards | NFC Reader, NFC Emulate |
 | WiFi | WiFi Scout, WiFi Channels, 2.4 GHz Radar, Web Control |
 | Bluetooth | Bluetooth Radar (find lost gadgets), Tracker Finder, Media Remote |
 | Remotes | Infrared Remote, My Library (opens Flipper files from your SD card) |
 | Phone & GPS | Phone Link, Speedometer, GPS Explorer, Motion Lab |
 | Play | Plush the seal, Sound Lab with a tuner, Light Show |
+| Tools | Stopwatch, Timer, Alarm, Counter, Weather |
 | System | Settings, Device Check |
 
 ![Every program](previews/programs.jpg)
 
 ![Some of the programs](previews/image-1798665202822.jpg)
+
+## Talk and write to other Orbits
+
+![Talking, listening, messages, the keyboard and some of the Tools](previews/new-in-1.1.jpg)
+
+**Radio > Orbit Network** is a walkie-talkie between T-Embeds that run Orbit 1.1 or newer. It needs no WiFi and no internet. Every Orbit on the same frequency hears you.
+
+- **Talk:** hold the dial and speak, and let go to listen. The longest message is one minute.
+- **Write:** opens a keyboard for messages of up to 56 characters. With Orbit Link connected, you can type on your phone instead.
+- **Frequency:** it is shown at the top. Turn to it and press for your next saved one, or add your own in **Frequencies**.
+
+Nothing here is private, because anyone nearby with a suitable receiver can listen. Whether you may send, and whether speech is allowed, depends on your country and the frequency, so check your local rules. Orbit only sends on 315, 433, 868 and 915 MHz.
+
+## Tools
+
+The **Alarm** and the **Timer** ring in every program, even when the volume is off, and wake Orbit from sleep. Orbit forgets the time when it loses power. Phone Link and Weather set it again by themselves, or you can set it by hand in Alarm.
+
+**Weather** uses your own WiFi and shows the forecast from [Open-Meteo](https://open-meteo.com). The request is not encrypted and contains only the town you typed, or your phone's position rounded to about 10 km. Orbit saves your WiFi password on the T-Embed, not encrypted, until you choose **Forget WiFi and town**.
 
 ## Static mode
 
@@ -57,11 +76,15 @@ Everything is ready to install, so you do not need to build anything.
 
 To update later, copy the new file over the old one and pick **Update Orbit** instead of Install.
 
-## Live screen
+## Live screen and phone controls
 
-Orbit Link and the website can show the T-Embed's screen while you use it, for example to show it to others or to take a picture of it. Connect as described below and choose **Show live screen**. A small yellow eye at the top of the T-Embed's screen tells you that someone is watching.
+Orbit Link and the website can show the T-Embed's screen while you use it. Connect as described below and choose **Show live screen**. A small yellow eye at the top of the T-Embed's screen tells you that someone is watching.
 
 The picture travels over Bluetooth, straight from your T-Embed. Only what changes is sent, so calm screens are the smoothest. To keep your screen to yourself, turn off **System > Settings > Live screen**.
+
+In the Android and iPhone apps you can also use Orbit from your phone while the live screen is on. Drag around the ring to turn the dial, press the middle to press it, and use **Back** for the top button. Holding works too, for example to talk in Orbit Network. The T-Embed's own microphone picks up your voice, not the phone's. The website only shows the screen.
+
+When Orbit opens its keyboard, the apps show a text field, so you can type there. This also works without the live screen.
 
 <img src="previews/live-screen.png" width="260" alt="The live screen in Orbit Link on iPhone">
 
@@ -71,7 +94,7 @@ The picture travels over Bluetooth, straight from your T-Embed. Only what change
 |---|---|
 | Turn the dial | Choose |
 | Press the dial | Open or confirm |
-| Hold the dial | Light ring off or on, on any screen |
+| Hold the dial | Light ring off or on. In Orbit Network: talk |
 | Press the top button | Go back. On the categories: explain the programs inside |
 | Hold the top button for about 2 seconds | Sleep |
 
@@ -135,18 +158,20 @@ git push origin "$(git subtree split --prefix Website main)":refs/heads/gh-pages
 | `Website` | The website, with the ready-made `OrbitLink.apk` and `OrbitLink.ipa` |
 | `previews` | Pictures of the screens |
 
-The messages between phone and T-Embed are defined in `Firmware/src/phonepkt.h`. Each app has its own `Packets` file that writes them. The live screen is defined in `Firmware/src/screenpkt.h` and read by a `Screen` file in each app.
+The messages between phone and T-Embed are defined in `Firmware/src/phonepkt.h`. Each app has its own `Packets` file that writes them. Buttons and typing from the phone are explained in `Firmware/src/phone.cpp`, and what Orbits send each other by radio in `Firmware/src/radiopkt.h`. The live screen is defined in `Firmware/src/screenpkt.h` and read by a `Screen` file in each app.
 
 **For a new release:** the Web Flasher takes `Firmware/Orbit.bin` from the release's tag and checks it against the `Orbit.bin` attached to the release. So commit the new `Orbit.bin` first and attach that same file. `Website/firmware` holds the boot files for a full install and only changes together with `Firmware/partitions.csv`.
 
 ## Use it responsibly
 
-Use the recorder, remotes and card reader only with things you own or may use. Rules for listening and sending differ by country. Orbit sends only on common remote-control frequencies, only shows saved rolling codes (modern car keys and garage doors) without sending them, and does not copy the data on cards. NFC Emulate only shows a reader a card's ID.
+Use the recorder, remotes and card reader only with things you own or may use. Rules for listening and sending differ by country. Orbit sends only on common licence-free frequencies, only shows saved rolling codes (modern car keys and garage doors) without sending them, and does not copy the data on cards. NFC Emulate only shows a reader a card's ID.
 
 ## Credits and licence
 
 Made by [nxtcoreee3](https://github.com/nxtcoreee3) with Claude, Anthropic's AI.
 
 The code is under the [MIT licence](LICENSE). The Claude logo and nxtcoreee3's profile picture in `Firmware/src/pics.h` are not covered by it and belong to their owners. Orbit is not an official product of Anthropic, LilyGO or Flipper Devices.
+
+The weather data comes from [Open-Meteo.com](https://open-meteo.com) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its free service is for non-commercial use.
 
 Orbit is built with these libraries, each under its own licence: [esptool-js](https://github.com/espressif/esptool-js) (Apache 2.0, used by the Web Flasher), [LovyanGFX](https://github.com/lovyan03/LovyanGFX) (MIT and BSD), [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) (Apache 2.0), [IRremoteESP8266](https://github.com/crankyoldgit/IRremoteESP8266) (LGPL 2.1), [TinyGPSPlus](https://github.com/mikalhart/TinyGPSPlus) (LGPL), [Adafruit NeoPixel](https://github.com/adafruit/Adafruit_NeoPixel) (LGPL 3), [Adafruit PN532](https://github.com/adafruit/Adafruit-PN532) (BSD), [Adafruit BusIO](https://github.com/adafruit/Adafruit_BusIO) (MIT), [RotaryEncoder](https://github.com/mathertel/RotaryEncoder) (BSD) and the [Arduino core for ESP32](https://github.com/espressif/arduino-esp32) (LGPL 2.1).

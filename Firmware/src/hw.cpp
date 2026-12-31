@@ -1,6 +1,7 @@
 #include "hw.h"
 #include "button.h"
 #include "cc1101.h"
+#include "clk.h"
 #include "phone.h"
 #include <Adafruit_NeoPixel.h>
 #include <Preferences.h>
@@ -108,6 +109,15 @@ void tick(int hz, int ms) {
   spkWrite(b, n, false);
 }
 void quiet() { i2s_zero_dma_buffer(I2S_NUM_1); }
+
+bool micBegin() {
+  i2s_config_t c = {}; c.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX | I2S_MODE_PDM); c.sample_rate = AUDIO_RATE; c.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
+  c.channel_format = I2S_CHANNEL_FMT_ONLY_LEFT; c.communication_format = I2S_COMM_FORMAT_STAND_I2S; c.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1; c.dma_buf_count = 8; c.dma_buf_len = 256;
+  if (i2s_driver_install(I2S_NUM_0, &c, 0, nullptr) != ESP_OK) return false;
+  i2s_pin_config_t p = {}; p.mck_io_num = p.bck_io_num = p.data_out_num = I2S_PIN_NO_CHANGE; p.ws_io_num = PIN_MIC_CLK; p.data_in_num = PIN_MIC_DATA; i2s_set_pin(I2S_NUM_0, &p); return true;
+}
+size_t micRead(int16_t* to, size_t n, int ms) { size_t got = 0; i2s_read(I2S_NUM_0, to, n * 2, &got, pdMS_TO_TICKS(ms)); return got / 2; }
+void micEnd() { i2s_driver_uninstall(I2S_NUM_0); }
 
 void setBright(uint8_t b) { lcd.setBrightness(b); }
 
@@ -232,13 +242,22 @@ void toggleLights() {
 static portMUX_TYPE evMux = portMUX_INITIALIZER_UNLOCKED;
 static uint8_t evClick = 0, evBack = 0, evSleep = 0, evLights = 0; static float holdPart = 0;
 float sleepHold() { return holdPart; }
+// Orbit Link repeats the buttons it holds down twice a second, so a lost connection lets go of them.
+bool ownDial = false; static volatile bool okDown = false; static volatile int farTurn = 0; static volatile uint8_t farBtn = 0; static volatile uint32_t farAt = 0, farDown[2], farUntil[2];
+void remote(int turn, uint8_t buttons) {
+  uint32_t now = millis(); portENTER_CRITICAL(&evMux); farTurn = farTurn + constrain(turn, -20, 20);
+  for (int i = 0; i < 2; i++) { bool was = farBtn >> i & 1, is = buttons >> i & 1; if (is && !was) farDown[i] = now; if (was && !is) farUntil[i] = farDown[i] + 60; }  // a quick tap still lasts long enough to count
+  farBtn = buttons; farAt = now; portEXIT_CRITICAL(&evMux);
+}
+static bool pressed(int pin, int i, uint32_t now) { return !digitalRead(pin) || ((farBtn >> i & 1) && now - farAt < 1500) || (int32_t)(farUntil[i] - now) > 0; }
+bool dialDown() { return okDown; }
 static void readButtons(void*) {
   static Button okBtn, backBtn(500, 1700); uint32_t now = millis();
-  auto a = okBtn.step(!digitalRead(PIN_OK), now), b = backBtn.step(!digitalRead(PIN_BACK), now);
+  auto a = okBtn.step(pressed(PIN_OK, 0, now), now), b = backBtn.step(pressed(PIN_BACK, 1, now), now); okDown = okBtn.was;
   holdPart = backBtn.progress(now);
   if (a == Button::NONE && b == Button::NONE) return;
   portENTER_CRITICAL(&evMux);
-  if (a == Button::CLICK) evClick++; else if (a == Button::HOLD) evLights++;
+  if (a == Button::CLICK) evClick++; else if (a == Button::HOLD && !ownDial) evLights++;
   if (b == Button::CLICK) evBack++; else if (b == Button::HOLD) evSleep++;
   portEXIT_CRITICAL(&evMux);
 }
@@ -252,7 +271,7 @@ In poll() {
   bool lights = false, sleep = false;
   auto take = [](uint8_t& n) { bool on = n; if (on) n--; return on; };
   portENTER_CRITICAL(&evMux);
-  in.click = take(evClick); in.back = take(evBack); sleep = take(evSleep); lights = take(evLights);
+  in.click = take(evClick); in.back = take(evBack); sleep = take(evSleep); lights = take(evLights); in.turn += farTurn; farTurn = 0;
   portEXIT_CRITICAL(&evMux);
   console(in, lights); phone::service();
   if (sleep) { save(); sleepNow(); }
@@ -302,6 +321,7 @@ void toLauncher() {
   delay(1000);
   ESP.restart();
 }
+bool wokeToRing() { return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER; }
 void sleepNow() {
   // Everything off, then wait for the button to be let go: the same button wakes the device.
   lcd.fillScreen(TFT_BLACK); lightsOut(); quiet();
@@ -314,6 +334,7 @@ void sleepNow() {
   digitalWrite(PIN_PWR, LOW);
   rtc_gpio_pullup_en((gpio_num_t)PIN_BACK);
   esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_BACK, 0);
+  if (uint32_t s = clk::wakeIn()) esp_sleep_enable_timer_wakeup((uint64_t)(s > 4 ? s - 3 : 1) * 1000000);  // a little early: starting takes a moment
   esp_deep_sleep_start();
 }
 }  // namespace hw

@@ -9,7 +9,6 @@
 #include <IRsend.h>
 #include <IRutils.h>
 #include <SD.h>
-#include <driver/i2s.h>
 #include <algorithm>
 #include <new>
 using hw::cv;
@@ -54,12 +53,10 @@ static void fft(float* re, float* im, int n) {
   for (int l = 2; l <= n; l <<= 1) { float a = -6.2831853f / l, wr = cosf(a), wi = sinf(a); for (int i = 0; i < n; i += l) { float cr = 1, ci = 0; for (int k = 0; k < l / 2; k++) { int p = i + k, q = p + l / 2; float tr = re[q] * cr - im[q] * ci, ti = re[q] * ci + im[q] * cr; re[q] = re[p] - tr; im[q] = im[p] - ti; re[p] += tr; im[p] += ti; float x = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = x; } } }
 }
 void appSound() {
-  i2s_config_t c = {}; c.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX | I2S_MODE_PDM); c.sample_rate = 16000; c.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT; c.channel_format = I2S_CHANNEL_FMT_ONLY_LEFT; c.communication_format = I2S_COMM_FORMAT_STAND_I2S; c.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1; c.dma_buf_count = 6; c.dma_buf_len = 256;
-  if (i2s_driver_install(I2S_NUM_0, &c, 0, nullptr) != ESP_OK) return;
-  i2s_pin_config_t p = {}; p.mck_io_num = p.bck_io_num = p.data_out_num = I2S_PIN_NO_CHANGE; p.ws_io_num = PIN_MIC_CLK; p.data_in_num = PIN_MIC_DATA; i2s_set_pin(I2S_NUM_0, &p);
+  if (!hw::micBegin()) return;
   const int N = 1024; static int16_t s[N]; static float re[N], im[N]; float bars[24] = {}, pk[24] = {}, loud = 0; int view = 0; float hz = 0; In in;
   while (frame(in, view == 0 ? "Bars    Turn: next view" : view == 1 ? "Tuner    Turn: next view" : "Wave    Turn: next view")) {
-    view = ((view + in.turn) % 3 + 3) % 3; int16_t in16[512]; size_t got = 0; i2s_read(I2S_NUM_0, in16, sizeof in16, &got, pdMS_TO_TICKS(40)); int g = got / 2; memmove(s, s + g, (N - g) * 2); memcpy(s + N - g, in16, g * 2);
+    view = ((view + in.turn) % 3 + 3) % 3; int16_t in16[512]; int g = hw::micRead(in16, 512, 40); memmove(s, s + g, (N - g) * 2); memcpy(s + N - g, in16, g * 2);
     float dc = 0, rms = 0; for (int i = 0; i < N; i++) dc += s[i]; dc /= N; for (int i = 0; i < N; i++) { float v = s[i] - dc; rms += v * v; re[i] = v * (.5f - .5f * cosf(6.2832f * i / N)); im[i] = 0; } rms = sqrtf(rms / N); fft(re, im, N);
     static float mag[N / 2]; int best = 4; for (int i = 0; i < N / 2; i++) { mag[i] = sqrtf(re[i] * re[i] + im[i] * im[i]) / N; if (i > 4 && mag[i] > mag[best]) best = i; }
     float db = 20 * log10f(rms + 1); loud += ((db - 25) / 55 - loud) * ease(.25f); loud = constrain(loud, 0.f, 1.f);
@@ -74,7 +71,7 @@ void appSound() {
     } else { int y0 = 84; for (int i = 1; i < 304; i++) { int y = 84 - constrain((int)((s[i * 3] - dc) / 60), -56, 56); cv.drawLine(7 + i, y0, 8 + i, y, cur->col); y0 = y; } bar(60, 148, 200, 5, loud, cur->col); }
     hw::ledMeter(loud, 0x20D0FF, 0xFF30A0); present();
   }
-  i2s_driver_uninstall(I2S_NUM_0);
+  hw::micEnd();
 }
 
 // ---------------------------------------------------------------- Light Show

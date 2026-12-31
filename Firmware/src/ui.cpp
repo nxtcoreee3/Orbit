@@ -1,5 +1,6 @@
 #include "ui.h"
 #include "apps.h"
+#include "clk.h"
 #include "phone.h"
 #include <algorithm>
 #include <stdarg.h>
@@ -236,49 +237,58 @@ void hintLine(const char* s, int y) {
 // A simple vertical menu driven by the dial. Returns the chosen index, or -1 if the user backs out.
 int chooseMenu(const char* title, const char* const* items, int n, Col accent) {
   if (n < 1) return -1;
-  int sel = 0; In in;
+  int sel = 0, top = 0; In in;
   while (frame(in, "Turn: choose    Press: pick    Top button: back")) {
-    sel = ((sel + in.turn) % n + n) % n;
+    sel = ((sel + in.turn) % n + n) % n; top = constrain(top, sel - 3, sel); top = constrain(top, 0, std::max(0, n - 4));
     if (in.click) return sel;
     text(160, 28, title, TXT, F_B, lgfx::top_center);
-    for (int i = 0; i < n; i++) {
-      int y = 50 + i * 26; bool s = (i == sel);
-      panel(50, y, 220, 24, s ? accent : PANEL); text(160, y + 5, items[i], s ? BG : TXT, F_M, lgfx::top_center);
+    for (int i = top; i < n && i < top + 4; i++) {
+      int y = 50 + (i - top) * 26; bool s = (i == sel); cv.setFont(F_M); int w = std::min<int>(cv.textWidth(items[i]), 252);
+      panel(28, y, 264, 24, s ? accent : PANEL); clipText(160 - w / 2, y + 5, 256, items[i], s ? BG : TXT, F_M);
     }
+    if (n > 4) { int h = 102 * 4 / n; cv.fillRoundRect(300, 50 + (102 - h) * top / (n - 4), 3, h, 1, accent); }
     present();
   }
   return -1;
 }
 
-// Dial-driven text entry. Turn changes the letter under the cursor, press moves to the next cell,
-// press on the trailing [OK] cell saves. The top button cancels and leaves buf unchanged.
-// buf must have room for maxlen+1 bytes; maxlen is capped at 20 here.
-void nameEditor(char* buf, int maxlen, Col accent) {
-  static const char* ALPHA = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.";
-  if (maxlen > 20) maxlen = 20; if (maxlen < 1) maxlen = 1;
-  const int n = 39;  // length of ALPHA: space + 26 letters + 10 digits + "-."
-  char s[21]; for (int i = 0; i < maxlen; i++) s[i] = ' '; s[maxlen] = 0;
-  for (int i = 0; i < maxlen && buf[i]; i++) s[i] = buf[i];
-  int pos = 0; In in;
-  while (frame(in, pos < maxlen ? "Turn: letter    Press: next    Top button: cancel" : "Press: save    Top button: cancel")) {
-    if (in.turn && pos < maxlen) {
-      int idx = 0; for (int i = 0; i < n; i++) if (ALPHA[i] == s[pos]) idx = i;
-      idx = (idx + in.turn) % n; if (idx < 0) idx += n; s[pos] = ALPHA[idx];
+// The keyboard. The dial walks over the keys and a press types. While it is open, the text can also be typed in Orbit Link on the phone.
+// `buf` needs room for maxlen + 1 bytes and is only changed when the answer is true.
+bool keyboard(const char* title, char* buf, int maxlen, uint8_t kind) {
+  static const char* const PAGE[3][3] = {{"qwertyuiop", "asdfghjkl'", "zxcvbnm,.?"}, {"1234567890", "-/:;()$&@\"", ".,?!'#%*+="}, {"[]{}\\|~<>^", "_`", ""}};
+  String s = buf; Col accent = cur ? cur->col : GOOD; int page = 0, pos = 4; bool caps = kind == TYPE_MESSAGE && !s.length(), once = caps, ok = false; In in;
+  phone::askText(kind, maxlen); hw::flushInput();
+  while (frame(in, "Turn: choose    Press: type    Top button: cancel")) {
+    int len[3], chars = 0; for (int r = 0; r < 3; r++) chars += len[r] = strlen(PAGE[page][r]); int total = chars + 5; pos = ((pos + in.turn) % total + total) % total;
+    char far[80]; int got = phone::typed(far, sizeof far); if (got) { s = far; while ((int)s.length() > maxlen) s.remove(s.length() - 1); if (got == 2) { ok = true; break; } }
+    if (in.click) {
+      if (pos < chars) {
+        int r = 0, i = pos; while (i >= len[r]) i -= len[r++]; char c = PAGE[page][r][i]; if (caps && c >= 'a' && c <= 'z') c -= 32;
+        if ((int)s.length() < maxlen) s += c; else hw::tick(400, 60); if (once) caps = once = false;
+      } else switch (pos - chars) {
+        case 0: if (page) { page = 0; pos = 30; } else { caps = !caps; once = false; } break;
+        case 1: page = page == 1 ? 2 : 1; pos = strlen(PAGE[page][0]) + strlen(PAGE[page][1]) + strlen(PAGE[page][2]) + 1; break;
+        case 2: if ((int)s.length() < maxlen) s += ' '; else hw::tick(400, 60); break;
+        case 3: if (s.length()) s.remove(s.length() - 1); break;
+        case 4: ok = true; break;
+      }
+      if (ok) break; chars = 0; for (int r = 0; r < 3; r++) chars += len[r] = strlen(PAGE[page][r]);
     }
-    if (in.click) { if (pos >= maxlen) break; pos++; }
-    text(160, 40, "Name it", TXT, F_B, lgfx::top_center);
-    int cw = 300 / (maxlen + 1); if (cw > 22) cw = 22; int x0 = 160 - (maxlen + 1) * cw / 2;
-    for (int i = 0; i <= maxlen; i++) {
-      int x = x0 + i * cw; bool curr = (i == pos);
-      cv.drawRoundRect(x + 1, 74, cw - 2, 32, 3, curr ? GOOD : LINE);
-      if (i < maxlen) { char tc[2] = {s[i], 0}; text(x + cw / 2, 82, tc, curr ? TXT : DIM, F_M, lgfx::top_center); }
-      else text(x + cw / 2, 83, "OK", curr ? GOOD : DIM, F_S, lgfx::top_center);
-    }
-    present();
+    panel(8, 26, 304, 23, PANEL); String shown = s; cv.setFont(F_M); while (cv.textWidth(shown.c_str()) > 252) shown.remove(0, 1);  // the end is where you type
+    if (s.length()) text(15, 31, shown.c_str(), TXT, F_M); else clipText(17, 31, 262, String(title) + (phone::linked() ? ", also from Orbit Link" : ""), DIM, F_M);
+    if (hw::cfg.still || (millis() / 400 & 1)) cv.fillRect(s.length() ? 16 + cv.textWidth(shown.c_str()) : 14, 30, 1, 15, accent);
+    textf(306, 33, (int)s.length() >= maxlen ? WARN : DIM, F_S, lgfx::top_right, "%d", maxlen - (int)s.length());
+    auto key = [&](int i, int x, int y, int w, const char* name, Col rest) { bool on = i == pos; cv.fillRoundRect(x, y, w, 23, 4, on ? accent : rest); text(x + w / 2, y + 4, name, on ? BG : TXT, F_M, lgfx::top_center); };
+    for (int r = 0, i = 0; r < 3; r++) for (int k = 0; k < len[r]; k++, i++) { char n[2] = {PAGE[page][r][k], 0}; if (caps && n[0] >= 'a' && n[0] <= 'z') n[0] -= 32; key(i, 8 + k * 30 + k / 2, 53 + r * 26, 28, n, PANEL); }
+    static const int X[] = {8, 62, 116, 206, 264}, WD[] = {52, 52, 88, 56, 48}; const char* names[] = {page ? "abc" : caps ? "ABC" : "Abc", page == 1 ? "[ ] { }" : "123", "space", "delete", "OK"};
+    for (int i = 0; i < 5; i++) key(chars + i, X[i], 131, WD[i], names[i], i == 4 ? mix(PANEL, accent, .45f) : LINE);
+    glow(accent, .05f, .3f, 2); present();
   }
-  int end = maxlen; while (end > 0 && s[end - 1] == ' ') end--;
-  int st = 0; while (st < end && s[st] == ' ') st++;
-  int j = 0; for (int i = st; i < end; i++) buf[j++] = s[i]; buf[j] = 0;
+  phone::askText(0, 0); hw::flushInput(); if (ok) { strncpy(buf, s.c_str(), maxlen); buf[maxlen] = 0; } return ok;
+}
+void nameEditor(char* buf, int maxlen, Col) {
+  char s[24]; strncpy(s, buf, 23); s[23] = 0; if (!keyboard("Name", s, std::min(maxlen, 23), TYPE_NAME)) return;
+  int a = 0, e = strlen(s); while (e && s[e - 1] == ' ') e--; while (a < e && s[a] == ' ') a++; if (e > a) { memmove(buf, s + a, e - a); buf[e - a] = 0; }
 }
 
 static std::vector<String> wrap(const char* s, int w, const lgfx::IFont* f) {
@@ -329,7 +339,7 @@ static int statusIcons(bool clock) {
   }
   if (phone::linked()) { x -= 12; cv.fillRoundRect(x, 5, 8, 12, 2, GOOD); cv.fillRect(x + 2, 7, 4, 7, BG); }
   if (phone::watched()) { x -= 17; cv.fillEllipse(x + 6, 11, 6, 4, WARN); cv.fillCircle(x + 6, 11, 2, BG); }  // an eye: someone sees this screen
-  int h, m; if (clock && phone::clock(h, m)) { x -= 7; textf(x, 6, DIM, F_S, lgfx::top_right, "%02d:%02d", h, m); x -= 34; }
+  int h, m; if (clock && clk::hm(h, m)) { x -= 7; textf(x, 6, DIM, F_S, lgfx::top_right, "%02d:%02d", h, m); x -= 34; }
   return x;
 }
 
@@ -353,8 +363,11 @@ void present() {
   tickClock(); fps += (1 / dt - fps) * .1f;
 }
 
+// Everything that waits for input goes through here, so the timer and the alarm can ring on any screen.
+static In next() { In in = hw::poll(); if (clk::service()) in = In(); return in; }
+
 bool frame(In& in, const char* hint) {
-  in = hw::poll();
+  in = next();
   if (in.back) return false;
   if (in.hold && cur) { card(*cur, "return"); in = In(); }
   if (cur) plush::reward(dt * 0.12f);  // time spent in any program slowly feeds Plush
@@ -383,7 +396,7 @@ bool card(App& a, const char* press, const char* corner) {
   uint32_t t0 = millis();
   char hint[64]; snprintf(hint, sizeof hint, "Turn: read    Press: %s    Top button: back", press);
   for (;;) {
-    In in = hw::poll();
+    In in = next();
     if (in.back || in.hold) return false;
     if (in.click) return true;
     goal = constrain(goal + in.turn * 30, 0.f, (float)maxY); y += (goal - y) * glide(.25f);
@@ -470,7 +483,7 @@ static bool needsDraw(uint32_t key, uint32_t& last) {
   if (hw::cfg.lightFx) ambientLeds();
   hw::serviceShot(); phone::picture(cv.getBuffer(), false); tickClock(); return false;
 }
-static uint32_t statusKey() { int h = 0, m = 0; bool c = phone::clock(h, m); const Battery& b = hw::battery(); return (((c ? h * 60 + m + 1 : 0) * 101 + b.pct) * 2 + (b.ma > 5)) * 4 + phone::linked() * 2 + phone::watched(); }
+static uint32_t statusKey() { int h = 0, m = 0; bool c = clk::hm(h, m); const Battery& b = hw::battery(); return (((c ? h * 60 + m + 1 : 0) * 101 + b.pct) * 2 + (b.ma > 5)) * 4 + phone::linked() * 2 + phone::watched() + clk::rings * 7919; }
 
 // Screen saver / always-on display: dims the screen, floats the Orbit logo and the clock,
 // and now and then lets Plush glide past. Any input wakes it; holding the top button still sleeps.
@@ -482,13 +495,13 @@ static void screensaver() {
   hw::flushInput();
   float egg = -80; uint32_t nextEgg = millis() + random(8000, 18000), last = ~0u;
   for (;;) {
-    In in = hw::poll();
+    In in = next();
     if (in.turn || in.click || in.back || in.hold) break;
     if (!needsDraw(statusKey(), last)) continue;
     backdrop(0x1B2A55, 6);
     draw3d(orbit, 160, 56, 30, anim(t * .7f, .4f), .3f, .2f);
     int hh, mm;
-    if (phone::clock(hh, mm)) textf(160, 100, TXT, &fonts::FreeSansBold18pt7b, lgfx::top_center, "%02d:%02d", hh, mm);
+    if (clk::hm(hh, mm)) textf(160, 100, TXT, &fonts::FreeSansBold18pt7b, lgfx::top_center, "%02d:%02d", hh, mm);
     else text(160, 108, "ORBIT", mix(BG, TXT, .85f), F_BB, lgfx::top_center);
     if (!hw::cfg.still) {
       if (egg < -70 && millis() > nextEgg) egg = 380;                      // send Plush across
@@ -527,7 +540,7 @@ void home() {
   uint32_t idleAt = millis(), last = ~0u;
   Stop top[16]; for (int i = 0; i < groupCount; i++) top[i] = {&groups[i].mesh, groups[i].col, groups[i].name, groups[i].tag};
   for (;;) {
-    In in = hw::poll();
+    In in = next();
     if (in.turn || in.click || in.back || in.hold) idleAt = millis();
     else if (hw::cfg.aod && millis() - idleAt > 45000) { screensaver(); idleAt = millis(); last = ~0u; hw::flushInput(); continue; }
     if (hw::remoteLaunch >= 0) {  // from the USB console: open a program by its number

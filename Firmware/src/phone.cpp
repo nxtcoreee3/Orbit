@@ -1,4 +1,5 @@
 #include "phone.h"
+#include "clk.h"
 #include "hw.h"
 #include "screenpkt.h"
 #include <NimBLEDevice.h>
@@ -18,7 +19,8 @@ static PhoneGps g_; static PhoneMotion m_; static PhoneInfo i_;
 static volatile uint32_t gAt, mAt, iAt, anyAt; static volatile bool conn, closing; static volatile uint8_t wants; static uint8_t users;  // users: 1 = link, 2 = media
 static NimBLECharacteristic *out, *keys, *scr; static NimBLEHIDDevice* hid;
 
-static void status() { if (!out) return; uint8_t b[2] = {(uint8_t)hw::battery().pct, wants}; out->setValue(b, 2); if (conn) out->notify(); }
+static volatile uint8_t askKind, askMax;
+static void status() { if (!out) return; uint8_t b[4] = {(uint8_t)hw::battery().pct, wants, askKind, askMax}; out->setValue(b, 4); if (conn) out->notify(); }
 // ---- the live screen
 // An app asks for it with the message {4, 1}, also when it lost track and needs a full picture, and stops it with {4, 0}.
 // The UI hands over a copy of its picture whenever the last one has gone out. A task on the other core finds what changed and sends it,
@@ -66,6 +68,18 @@ void picture(const void* pixels, bool drawn) {
   if (missed && !ready) { missed = false; memcpy(next, pixels, W * H * 2); ready = true; }
 }
 
+// ---- the phone as a keyboard and as a remote control
+// Text comes as {6, 0} to start, {6, 1, up to 18 letters} as often as needed, then {6, 2} to show it or {6, 3} when it is finished.
+static char typing_[80], typed_[80]; static volatile uint8_t typedNews;
+static void letters(const std::string& v) {
+  static uint8_t n = 0; if (!askKind) return; portENTER_CRITICAL(&mux);
+  if (v[1] == 0) n = 0; else if (v[1] == 1) { for (size_t i = 2; i < v.size() && n < sizeof typing_ - 1; i++) if (v[i] >= 32 && v[i] < 127) typing_[n++] = v[i]; }
+  else if (typedNews != 2) { memcpy(typed_, typing_, n); typed_[n] = 0; typedNews = v[1] == 3 ? 2 : 1; }
+  portEXIT_CRITICAL(&mux);
+}
+void askText(uint8_t kind, uint8_t maxlen) { askKind = kind; askMax = maxlen; typedNews = 0; if (users && !closing) status(); }
+int typed(char* to, int size) { portENTER_CRITICAL(&mux); int k = typedNews; typedNews = 0; if (k) { strncpy(to, typed_, size - 1); to[size - 1] = 0; } portEXIT_CRITICAL(&mux); return k; }
+
 struct Srv : NimBLEServerCallbacks {
   void onConnect(NimBLEServer*) override { conn = true; }  // service() keeps Orbit findable until the app itself is linked
   void onDisconnect(NimBLEServer*, ble_gap_conn_desc* c) override { if (viewer == c->conn_handle) viewer = NOBODY; }
@@ -74,6 +88,8 @@ struct Srv : NimBLEServerCallbacks {
 struct Rx : NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic* c, ble_gap_conn_desc* d) override {
     std::string v = c->getValue(); uint32_t now = millis() | 1; if (v.size() >= 2 && v[0] == 4) { watch(d, v[1]); return; }
+    if (v.size() >= 3 && v[0] == 5) { if (viewer == d->conn_handle && hw::cfg.share) hw::remote((int8_t)v[1], v[2]); return; }  // {5, steps, buttons}: only from the app that shows this screen
+    if (v.size() >= 2 && v[0] == 6) { letters(v); return; }
     portENTER_CRITICAL(&mux); int k = phonepkt::parse((const uint8_t*)v.data(), v.size(), g_, m_, i_); portEXIT_CRITICAL(&mux);
     if (k == 1) gAt = now; if (k == 2) mAt = now; if (k == 3) iAt = now; if (k) anyAt = now;
   }
@@ -118,14 +134,14 @@ PhoneInfo info() { COPY(PhoneInfo, i_); }
 uint32_t motionAge() { return mAt ? millis() - mAt : 999999; }
 void want(uint8_t bit, bool on) { wants = on ? wants | bit : wants & ~bit; if (users) status(); }
 void service() {
-  static uint32_t at, look; if (!users || closing) return; uint32_t now = millis();
+  static uint32_t at, look, news; if (!users || closing) return; uint32_t now = millis();
+  if (iAt) { PhoneInfo f = info(); if (f.n != news) { news = f.n; if (f.epoch > 1600000000) clk::set(f.epoch, f.utcMin); } }
   // A phone's own Bluetooth menu can hold the connection for the media keys. The app still has to find Orbit then.
   if (now - look > 3000) { look = now; NimBLEAdvertising* ad = NimBLEDevice::getAdvertising(); bool need = !linked() && NimBLEDevice::getServer()->getConnectedCount() < 3; if (need && !ad->isAdvertising() && !NimBLEDevice::getScan()->isScanning()) ad->start(); else if (!need && ad->isAdvertising()) ad->stop(); }
   if (conn && now - at > 30000) { at = now; status(); }
 }
 bool mediaReady() { return conn && keys && keys->getSubscribedCount(); }
 void mediaKey(uint16_t k) { if (!keys) return; uint8_t b[2] = {(uint8_t)k, (uint8_t)(k >> 8)}; keys->setValue(b, 2); keys->notify(); delay(12); b[0] = b[1] = 0; keys->setValue(b, 2); keys->notify(); }
-bool clock(int& h, int& m) { if (!iAt) return false; PhoneInfo f = info(); uint32_t s = f.epoch + (millis() - iAt) / 1000 + f.utcMin * 60; h = s / 3600 % 24; m = s / 60 % 60; return f.epoch > 1600000000; }
 void yieldForWifi(bool on) {
   static bool parked = false;
   if (on && users && heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < 75000) { down(); users = 0; parked = true; }

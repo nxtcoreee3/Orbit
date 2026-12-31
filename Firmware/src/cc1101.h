@@ -12,6 +12,11 @@ int rssi();              // dBm
 void idle();
 void txBegin(float mhz); // OOK, GDO0 becomes the key input
 void txEnd();
+// Packets between Orbits, see radiopkt.h. Receiving goes through the sampler, sending through the chip's own 64 byte buffer.
+void dataRx(float mhz);
+void dataTx(float mhz);
+bool dataSend(const void* packet);  // 64 bytes. Waits until the one before has gone out
+void dataEnd();                     // waits for the last packet
 }
 // GDO0 sampled by the I2S peripheral as a 1.024 MHz one-bit stream: no CPU jitter.
 namespace sampler {

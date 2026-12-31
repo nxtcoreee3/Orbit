@@ -58,7 +58,7 @@ App apps[] = {
    "Take the g-force meter on a swing or in a lift.", iMotion, appMotion},
   {"NFC Reader", "What is inside that card?", 0x34C98E,
    "Reads NFC cards and tags, tells you what kind they are and shows links or text stored on them. You can clone a card's ID and save it to replay later in NFC Emulate.",
-   "Hold a card flat against the back until it beeps. Then press to Save it (name it letter by letter) or scan another. Only the public ID is cloned, never a card's protected contents.",
+   "Hold a card flat against the back until it beeps. Then press to Save it (and give it a name) or scan another. Only the public ID is cloned, never a card's protected contents.",
    "Scan a transit card, save it, then present its ID from NFC Emulate.", iNfc, appNfc},
   {"Infrared Remote", "Teach it your TV remote", 0xFF5C7A,
    "Learns buttons from any infrared remote and plays them back: TVs, lamps, fans and air conditioners.",
@@ -81,13 +81,13 @@ App apps[] = {
    "Turn to choose a tracker and press to hunt it with a warmer/colder meter. A tracker seen for several minutes is flagged. This is a detector only: a single antenna cannot point a direction.",
    "If one says \"following?\", move to another room and see if it stays with you.", iTrack, appTrackers},
   {"Frequencies", "Save and name your radio channels", 0xFFB13D,
-   "Your own list of radio frequencies, kept between reboots. Save the ones you use, give each a name, and pick one as the active channel. Orbit Network's push-to-talk sends on whichever one you choose here.",
-   "Turn to a saved frequency and press for Use/Listen, Rename or Delete. Use tunes the radio and shows the signal. Pick \"Add a frequency\" to set a new one: turn to tune, press to save, then name it letter by letter.",
+   "Your own list of radio frequencies, kept between reboots. Save the ones you use, give each a name, and pick one as the active channel. Orbit Network talks on the one you choose here.",
+   "Turn to a saved frequency and press for Use/Listen, Rename or Delete. Use tunes the radio and shows the signal. Pick \"Add a frequency\" to set a new one: turn to tune, press to save, then type a name.",
    "Add 433.92 and name it \"Garage\", then choose it before opening Orbit Network.", iFreq, appFreqs},
-  {"Orbit Network", "Push-to-talk to other Orbits", 0x36D6C3,
-   "An experimental push-to-talk between Orbits over the Sub-GHz radio, with no WiFi or internet. It sends on the frequency you picked in Frequencies, so set both Orbits to the same channel. Short range and slow. Transmitting on these bands has local rules, so check yours.",
-   "Turn to the frequency row at the top and press to step through your saved channels. Turn to a message and press to send it. Messages from other Orbits appear in the list with their sender number.",
-   "Save a channel in Frequencies, set two Orbits to it, and send \"Ping\" from one.", iNet, appOrbitNet},
+  {"Orbit Network", "Talk and write to other Orbits", 0x36D6C3,
+   "A walkie-talkie between Orbits, without WiFi or internet. Hold the dial and speak, or write a message. Every Orbit on the same frequency gets it, so nothing here is private. Both sides need Orbit 1.1 or newer. Experimental.",
+   "Turn to Talk and hold the dial while you speak. Write opens a keyboard, and with Phone Link on you can type on your phone. The frequency is at the top: press there for your next saved one.",
+   "Choose the same frequency on two Orbits and send \"Ping\". Sending rules, also for speech, differ by country and frequency, so check yours.", iNet, appOrbitNet},
   {"NFC Emulate", "Pretend to be a simple tag", 0x7C5CFF,
    "Experimental. Makes the NFC chip act like a tag so a phone or reader detects a card. Present a random UID, or a card you cloned and saved in NFC Reader. It is limited: the tag is seen, but it does not serve any stored data.",
    "Turn to choose the source: a random UID or one of your saved cloned cards. Press to re-arm, or for a new random UID. Hold a phone or reader against the back to see it react.",
@@ -104,6 +104,26 @@ App apps[] = {
    "Change brightness, volume, the light ring and speed units. Static mode holds the 3D models still and switches effects off, so menus react faster. You can also go back to the Launcher or put the device to sleep.",
    "Turn to choose a line and press to change it.",
    "If the menu feels slow, switch on Static mode.", iSet, appSettings},
+  {"Stopwatch", "Time anything, with laps", 0x5CC8FF,
+   "Measures time to a hundredth of a second and remembers your last three laps. It runs on while you use other programs and while Orbit sleeps.",
+   "Press to start and stop. While it runs, turn to Lap and press to note a lap. When it is stopped, turn to Reset.",
+   "Guess when ten seconds are over with your eyes closed, then press.", iStop, appStopwatch},
+  {"Timer", "Counts down and then rings", 0xFF8A5C,
+   "Counts down from five seconds to almost a day, then rings and flashes, whichever program is open. It also wakes Orbit from sleep.",
+   "Turn to set the time and press to start. Press again to pause. Turning while it runs adds or takes away a minute.",
+   "Set four minutes for your next cup of tea.", iTimer, appTimer},
+  {"Counter", "Count people, points or laps", 0x3FB984,
+   "Counts one up with every press and remembers the number, even without power.",
+   "Press for one more. Turn to -1 or Reset. After a reset, Undo brings the number back.",
+   "Count the red cars on your next trip.", iCount, appCounter},
+  {"Weather", "Now and the next days", 0x7CC4FF,
+   "Shows the weather for your town and the next days. It needs your WiFi and gets the forecast from the free service Open-Meteo.com, which only learns the town or a position rounded to about 10 km.",
+   "The first time, type your town and choose your WiFi. Turn to switch between Celsius and Fahrenheit, press for options. Orbit saves the WiFi password, not encrypted, until you choose Forget.",
+   "Connect Phone Link first: then you can type on your phone, or use its position.", iWeather, appWeather},
+  {"Alarm", "Wakes you up on time", 0xFF7A7A,
+   "An alarm clock that rings and flashes, also while Orbit sleeps. It rings even when the volume is off.",
+   "Turn to the hour or the minute, press, turn to change it and press again. Choose Once or Every day. When it rings, press to stop or use the top button for five more minutes.",
+   "Orbit forgets the time when it loses power. Phone Link and Weather set it again by themselves, or set it here.", iAlarm, appAlarm},
 };
 const int appCount = sizeof(apps) / sizeof(apps[0]);
 
@@ -116,6 +136,7 @@ Group groups[] = {
   {"Remotes", "Infrared and your SD card files", 0xFF5C7A, iIr, {appIr, appLibrary}},
   {"Phone & GPS", "Speed, position and motion", 0x36E0B0, gPlace, {appPhone, appSpeed, appGps, appMotion}},
   {"Play", "Plush the seal, sound and lights", 0x8FD4FF, iPlush, {appPlush, appSound, appLight}},
+  {"Tools", "Clock, counter and weather", 0xFF6B7F, gTools, {appStopwatch, appTimer, appAlarm, appCounter, appWeather}},
   {"System", "Settings and device check", 0xAAB6D3, iSet, {appSettings, appCheck}},
 };
 const int groupCount = sizeof(groups) / sizeof(groups[0]);
@@ -124,7 +145,7 @@ void setup() {
   hw::begin();
   for (int i = 0; i < appCount; i++) { apps[i].icon(apps[i].mesh); apps[i].mesh.f.shrink_to_fit(); }
   for (int i = 0; i < groupCount; i++) { groups[i].icon(groups[i].mesh); groups[i].mesh.f.shrink_to_fit(); }
-  ui::splash();
+  if (!hw::wokeToRing()) ui::splash(); else hw::setBright(hw::cfg.bright);
   phone::restore();
   if (!hw::cfg.onboarded) ui::tutorial();
 }

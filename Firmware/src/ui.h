@@ -68,7 +68,9 @@ void splash();
 void tutorial();
 void spinner(int x, int y, Col c);
 int chooseMenu(const char* title, const char* const* items, int n, Col accent);  // vertical dial menu; -1 if cancelled
-void nameEditor(char* buf, int maxlen, Col accent);  // dial text entry, edits buf in place (needs maxlen+1 bytes)
+enum : uint8_t { TYPE_MESSAGE = 1, TYPE_PASSWORD, TYPE_TOWN, TYPE_NAME };  // what is being typed; Orbit Link shows a fitting field
+bool keyboard(const char* title, char* buf, int maxlen, uint8_t kind);     // false when cancelled, buf (maxlen + 1 bytes) is then unchanged
+void nameEditor(char* buf, int maxlen, Col accent);                        // the keyboard for a name, edits buf in place
 // Light ring effects, shared by Light Show and the always-on ambient light.
 extern const char* const lightName[];
 extern const int lightCount;

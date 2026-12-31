@@ -16,13 +16,14 @@ struct ContentView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
+                if on, let typing = link.typing { TypeCard(link: link, typing: typing).id(typing.kind) }
                 Planet(state: link.state).frame(height: 210)
                 VStack(spacing: 8) {
                     Text(title).font(.title.bold())
                     Text(detail).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
                 mainButton
-                if on { LiveCard(screen: link.screen) { watch = $0; link.watch($0) }; readings }
+                if on { LiveCard(link: link, screen: link.screen) { watch = $0; link.watch($0) }; readings }
                 sharing
                 Text("Your data goes straight to your T-Embed over Bluetooth. It is not stored or sent anywhere else.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -112,6 +113,7 @@ private struct Reading: View {
 }
 /// The T-Embed's screen, as it is right now.
 private struct LiveCard: View {
+    let link: Link
     @ObservedObject var screen: LiveScreen
     let watch: (Bool) -> Void
     var body: some View {
@@ -119,6 +121,8 @@ private struct LiveCard: View {
             Row("Live screen", note)
             if screen.state == .live, let image = screen.image {
                 Image(image, scale: 1, label: Text("The screen of your T-Embed")).resizable().aspectRatio(contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 10))
+                Dial(turn: link.turn) { link.press(.dial, $0) }.frame(maxWidth: 208).frame(maxWidth: .infinity)
+                HoldButton(title: "Back", spoken: "Top button: back") { link.press(.top, $0) }
             }
             if screen.state != .old { Button(screen.state == .off ? "Show live screen" : "Stop") { watch(screen.state == .off) }.buttonStyle(Big(color: Color(red: 0.15, green: 0.19, blue: 0.29), text: .white)) }
         }
@@ -128,13 +132,87 @@ private struct LiveCard: View {
     }
     private var note: String {
         switch screen.state {
-        case .off: "See what your T-Embed shows, in real time."
+        case .off: "See your T-Embed here and use it from your phone."
         case .waiting: "Waiting for the first picture."
-        case .live: "Turn the dial on your T-Embed and watch it here."
+        case .live: "Drag around the ring to turn the dial. Hold Press to talk in Orbit Network."
         case .notShared: "Your T-Embed does not share its screen. Turn on Live screen in its Settings."
         case .old: "Your T-Embed needs a newer Orbit for this. If you just updated it, forget Orbit in your iPhone's Bluetooth settings and connect again."
         }
     }
+}
+/// The T-Embed's dial: drag around the ring to turn it, press the middle to press it. A press lasts as long as the finger does.
+private struct Dial: View {
+    let turn: (Int) -> Void, press: (Bool) -> Void
+    @GestureState private var touch: CGPoint?  // empties itself also when iOS takes the touch away
+    @State private var pressing = false
+    @State private var turning = false
+    @State private var last = 0.0
+    @State private var rest = 0.0
+    @State private var shown = 0.0
+    @State private var ticks = 0
+    private let step = Double.pi / 10  // 20 steps for a full turn, like the real one
+    var body: some View {
+        GeometryReader { g in
+            let r = g.size.width / 2
+            ZStack {
+                Circle().fill(Color(red: 0.15, green: 0.19, blue: 0.29))
+                ForEach(0..<20, id: \.self) { i in Circle().fill(turning ? blue : Color(white: 0.55)).frame(width: i == 0 ? 12 : 6).offset(x: cos(shown + Double(i) * step) * r * 0.8, y: sin(shown + Double(i) * step) * r * 0.8) }
+                Circle().fill(pressing ? blue : night).frame(width: r * 1.04)
+                Text("Press").font(.headline)
+            }
+            .contentShape(Circle())
+            .gesture(DragGesture(minimumDistance: 0).updating($touch) { v, t, _ in t = v.location })
+            .onChange(of: touch) { old, new in
+                guard let new else { letGo(); return }
+                let x = new.x - r, y = new.y - r, now = atan2(y, x)
+                if old == nil { if hypot(x, y) < r * 0.52 { pressing = true; press(true); ticks += 1 } else { turning = true; last = now; rest = 0 }; return }
+                guard turning else { return }
+                var by = now - last; if by > .pi { by -= 2 * .pi }; if by < -.pi { by += 2 * .pi }
+                last = now; rest += by; shown += by
+                let steps = Int(rest / step); if steps != 0 { rest -= Double(steps) * step; turn(steps); ticks += 1 }
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .sensoryFeedback(.selection, trigger: ticks)
+        .onDisappear { letGo() }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Dial").accessibilityHint("Swipe up or down to turn it, double tap to press it").accessibilityAddTraits(.isButton)
+        .accessibilityAdjustableAction { turn($0 == .increment ? 1 : -1) }
+        .accessibilityAction { press(true); press(false) }
+    }
+    private func letGo() { turning = false; if pressing { pressing = false; press(false) } }
+}
+private struct HoldButton: View {
+    let title: String, spoken: String, press: (Bool) -> Void
+    @GestureState private var down = false
+    @State private var sent = false
+    var body: some View {
+        Text(title).font(.headline).frame(maxWidth: .infinity, minHeight: 54).background(Color(red: 0.15, green: 0.19, blue: 0.29), in: RoundedRectangle(cornerRadius: 16)).opacity(down ? 0.7 : 1).contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).updating($down) { _, d, _ in d = true })
+            .onChange(of: down) { set(down) }.onDisappear { set(false) }
+            .sensoryFeedback(.selection, trigger: sent) { _, now in now }
+            .accessibilityElement(children: .ignore).accessibilityLabel(spoken).accessibilityAddTraits(.isButton).accessibilityAction { press(true); press(false) }
+    }
+    private func set(_ d: Bool) { if sent != d { sent = d; press(d) } }
+}
+/// Shown while Orbit has its keyboard open. Every change goes there at once.
+private struct TypeCard: View {
+    let link: Link, typing: Link.Typing
+    @State private var text = ""
+    @FocusState private var focused: Bool
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.headline)
+            TextField(typing.kind == .password ? "Goes only to your T-Embed" : "Type here", text: $text)
+                .focused($focused).textInputAutocapitalization(typing.kind == .message ? .sentences : typing.kind == .password ? .never : .words).autocorrectionDisabled(typing.kind != .message)
+                .keyboardType(typing.kind == .password ? .asciiCapable : .default).submitLabel(typing.kind == .message ? .send : .done).onSubmit(finish)
+                .padding(14).background(Color(red: 0.15, green: 0.19, blue: 0.29), in: RoundedRectangle(cornerRadius: 12))
+                .onChange(of: text) { if text.count > typing.max { text = String(text.prefix(typing.max)) } else { link.type(text, done: false) } }
+            Button(typing.kind == .message ? "Send" : "Done", action: finish).buttonStyle(Big(color: blue, text: .white))
+        }
+        .padding(16).background(card, in: RoundedRectangle(cornerRadius: 16)).onAppear { focused = true }
+    }
+    private var title: String { switch typing.kind { case .message: "Write a message"; case .password: "WiFi password"; case .town: "Your town"; case .name: "Choose a name" } }
+    private func finish() { if !Link.plain(text).trimmingCharacters(in: .whitespaces).isEmpty { link.type(text, done: true) } }
 }
 private struct Big: ButtonStyle {
     let color: Color, text: Color

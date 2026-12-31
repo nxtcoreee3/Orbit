@@ -17,11 +17,19 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.Editable;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -45,6 +53,12 @@ public final class MainActivity extends Activity {
     private TextView feedNote;
     private ScreenView picture;
     private Button feedButton;
+    private LinearLayout controls, typing;
+    private ControlView dial;
+    private TextView typeTitle;
+    private EditText typeField;
+    private Button typeDone;
+    private int typeShown;
 
     static String title(LinkService.State s) {
         switch (s) {
@@ -72,10 +86,10 @@ public final class MainActivity extends Activity {
     private static String note(LinkService.Feed f) {
         switch (f) {
             case WAITING: return "Waiting for the first picture.";
-            case LIVE: return "Turn the dial on your T-Embed and watch it here.";
+            case LIVE: return "Drag around the ring to turn the dial. Hold Press to talk in Orbit Network.";
             case PRIVATE: return "Your T-Embed does not share its screen. Turn on Live screen in its Settings.";
             case OLD: return "Your T-Embed needs a newer Orbit for this.";
-            default: return "See what your T-Embed shows, in real time.";
+            default: return "See your T-Embed here and use it from your phone.";
         }
     }
 
@@ -84,6 +98,7 @@ public final class MainActivity extends Activity {
         store = LinkService.store(this);
         LinearLayout page = column();
         page.setPadding(dp(20), dp(8), dp(20), dp(32));
+        page.addView(typing(), gap(8));  // on top, so the keyboard does not cover it
         page.addView(new PlanetView(this), new LinearLayout.LayoutParams(FULL, dp(216)));
         title = text("", 28, TEXT, true); title.setGravity(Gravity.CENTER); title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
@@ -96,7 +111,19 @@ public final class MainActivity extends Activity {
         feed = column(); feed.setBackground(round(CARD)); feed.setPadding(dp(16), dp(14), dp(16), dp(16));
         feed.addView(text("Live screen", 17, TEXT, true)); feedNote = text("", 14, DIM, false); feed.addView(feedNote, gap(2));
         picture = new ScreenView(this); feed.addView(picture, gap(12));
-        feedButton = new Button(this); feedButton.setAllCaps(false); feedButton.setTextSize(16); feedButton.setTextColor(TEXT); feedButton.setMinHeight(dp(48)); feedButton.setStateListAnimator(null); feedButton.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), round(0xFF26304A), null));
+        controls = column(); controls.setGravity(Gravity.CENTER_HORIZONTAL);
+        dial = new ControlView(this, new ControlView.Dial() { @Override public void turn(int s) { LinkService.turn(s); } @Override public void press(boolean d) { LinkService.press(1, d); } });
+        controls.addView(dial, new LinearLayout.LayoutParams(WRAP, WRAP));
+        Button top = quiet("Back"); top.setContentDescription("Top button: back");
+        top.setOnTouchListener((v, e) -> {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) { LinkService.press(2, true); v.setPressed(true); v.getParent().requestDisallowInterceptTouchEvent(true); }
+            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) { LinkService.press(2, false); v.setPressed(false); }
+            return true;
+        });
+        top.setOnClickListener(v -> { LinkService.press(2, true); LinkService.press(2, false); });  // for screen readers
+        controls.addView(top, gap(12)); feed.addView(controls, gap(16));
+        feedButton = quiet("");
         feedButton.setOnClickListener(v -> { watch = LinkService.feed == LinkService.Feed.OFF; LinkService.watch(watch); }); feed.addView(feedButton, gap(12));
         page.addView(feed, gap(16));
 
@@ -114,14 +141,14 @@ public final class MainActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this); scroll.setClipToPadding(false); scroll.setVerticalScrollBarEnabled(false); scroll.addView(page);
         scroll.setOnApplyWindowInsetsListener((v, in) -> {
-            if (Build.VERSION.SDK_INT >= 30) { Insets s = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()); v.setPadding(s.left, s.top, s.right, s.bottom); }
+            if (Build.VERSION.SDK_INT >= 30) { Insets s = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime()); v.setPadding(s.left, s.top, s.right, s.bottom); }
             else v.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
             return in;
         });
         setContentView(scroll); draw();
     }
     @Override protected void onStart() { super.onStart(); LinkService.onChange = this::draw; LinkService.onPicture = () -> picture.show(LinkService.screen.pixels); LinkService.watch(watch); beat.run(); }
-    @Override protected void onStop() { super.onStop(); LinkService.onChange = LinkService.onPicture = null; LinkService.watch(false); main.removeCallbacks(beat); }
+    @Override protected void onStop() { super.onStop(); LinkService.onChange = LinkService.onPicture = null; dial.letGo(); LinkService.watch(false); main.removeCallbacks(beat); }
     private final Runnable beat = new Runnable() { @Override public void run() { draw(); main.postDelayed(this, 500); } };
 
     // ---- connecting
@@ -164,6 +191,7 @@ public final class MainActivity extends Activity {
         readings.setVisibility(on ? View.VISIBLE : View.GONE);
         LinkService.Feed f = LinkService.feed; boolean live = on && f == LinkService.Feed.LIVE;
         feed.setVisibility(on ? View.VISIBLE : View.GONE); picture.setVisibility(live ? View.VISIBLE : View.GONE); picture.setKeepScreenOn(live);
+        controls.setVisibility(live ? View.VISIBLE : View.GONE); if (!live) dial.letGo(); showTyping(on ? LinkService.typeKind : 0);
         put(feedNote, note(f)); put(feedButton, f == LinkService.Feed.OFF ? "Show live screen" : "Stop"); feedButton.setVisibility(f == LinkService.Feed.OLD ? View.GONE : View.VISIBLE);
         Sensors r = LinkService.readings; if (!on || r == null) return;
         Location l = r.location; boolean mph = "US GB LR MM".contains(Locale.getDefault().getCountry()) && !Locale.getDefault().getCountry().isEmpty();
@@ -175,6 +203,36 @@ public final class MainActivity extends Activity {
         put(values[5], LinkService.orbitBattery < 0 ? "No data" : LinkService.orbitBattery + "%");
     }
     private static void put(TextView v, String s) { if (!s.contentEquals(v.getText())) v.setText(s); }
+
+    private Button quiet(String s) { Button b = new Button(this); b.setText(s); b.setAllCaps(false); b.setTextSize(16); b.setTextColor(TEXT); b.setMinHeight(dp(48)); b.setStateListAnimator(null); b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), round(0xFF26304A), null)); return b; }
+
+    // ---- typing. Shown while Orbit has its keyboard open; every change goes there at once.
+    private View typing() {
+        typing = column(); typing.setBackground(round(CARD)); typing.setPadding(dp(16), dp(14), dp(16), dp(16)); typing.setVisibility(View.GONE);
+        typeTitle = text("", 17, TEXT, true); typing.addView(typeTitle);
+        typeField = new EditText(this); typeField.setTextColor(TEXT); typeField.setHintTextColor(DIM); typeField.setTextSize(17); typeField.setSaveEnabled(false); typeField.setBackground(round(0xFF26304A)); typeField.setPadding(dp(14), dp(12), dp(14), dp(12)); typeField.setMinHeight(dp(48));
+        typeField.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable s) { if (typeShown != 0) LinkService.type(s.toString(), false); }
+        });
+        typeField.setOnEditorActionListener((v, a, e) -> { if (a == EditorInfo.IME_ACTION_DONE || a == EditorInfo.IME_ACTION_SEND) { finishTyping(); return true; } return false; });
+        typing.addView(typeField, gap(10));
+        typeDone = quiet(""); typeDone.setTextColor(INK); typeDone.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), round(BLUE), null)); typeDone.setOnClickListener(v -> finishTyping()); typing.addView(typeDone, gap(10));
+        return typing;
+    }
+    private void finishTyping() { String s = typeField.getText().toString(); if (!LinkService.plain(s).trim().isEmpty()) LinkService.type(s, true); }
+    private void showTyping(int kind) {
+        if (kind == typeShown) return;
+        typeShown = 0; typeField.setText(""); InputMethodManager keys = getSystemService(InputMethodManager.class);
+        if (kind == 0) { typing.setVisibility(View.GONE); keys.hideSoftInputFromWindow(typeField.getWindowToken(), 0); return; }
+        String[] titles = {"Write a message", "WiFi password", "Your town", "Choose a name"};
+        typeTitle.setText(titles[Math.min(kind, 4) - 1]); typeField.setHint(kind == 2 ? "Goes only to your T-Embed" : "Type here"); typeDone.setText(kind == 1 ? "Send" : "Done");
+        typeField.setInputType(InputType.TYPE_CLASS_TEXT | (kind == 1 ? InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT : kind == 2 ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS : InputType.TYPE_TEXT_FLAG_CAP_WORDS));
+        typeField.setImeOptions((kind == 1 ? EditorInfo.IME_ACTION_SEND : EditorInfo.IME_ACTION_DONE) | EditorInfo.IME_FLAG_NO_EXTRACT_UI | (kind == 2 ? EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING : 0));
+        typeField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(Math.max(1, LinkService.typeMax))}); typing.setVisibility(View.VISIBLE); typeShown = kind;
+        typeField.requestFocus(); typeField.post(() -> keys.showSoftInput(typeField, InputMethodManager.SHOW_IMPLICIT));
+    }
 
     private View tile(String name, int i) {
         LinearLayout t = column(); t.setBackground(round(CARD)); t.setPadding(dp(16), dp(13), dp(16), dp(13));
