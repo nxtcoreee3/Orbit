@@ -278,6 +278,11 @@ void iSense(Mesh& m) {  // somebody walking through waves
   auto limb = [&](float x0, float y0, float x1, float y1, float z) { m.cyl({x0, y0, z}, {x1, y1, z}, .09f, .07f, 9, 0xA78BFA, 0x8B6CF0); }; limb(.02f, .16f, .3f, .54f, -.18f); limb(.3f, .54f, .24f, .96f, -.18f); limb(0, .16f, -.2f, .56f, 0); limb(-.2f, .56f, -.5f, .88f, 0); limb(.08f, -.36f, .42f, -.06f, 0); limb(.06f, -.36f, -.24f, 0, -.22f);
   for (int i = 0; i < 3; i++) { m.torus({.05f, 0, .1f}, .72f + i * .2f, .035f, 12, 4, 0x6EE0E8, 0x3DA9FC, -.6f, .6f); m.torus({.05f, 0, .1f}, .72f + i * .2f, .035f, 12, 4, 0x6EE0E8, 0x3DA9FC, 2.54f, 3.74f); }
 }
+void iHouse(Mesh& m) {  // a small house with one lit window
+  m.box(0, .42f, 0, 1.5f, 1.0f, 1.1f, 0xE9EEF9); const Col R1 = 0xFF7D6B, R2 = 0xD9574A; V3 a{-.95f, -.05f, -.7f}, b{.95f, -.05f, -.7f}, c{.95f, -.05f, .7f}, d{-.95f, -.05f, .7f}, e{-.95f, -.85f, 0}, f{.95f, -.85f, 0}, in{0, 0, 0};
+  m.quad(a, b, f, e, in, R1); m.quad(d, c, f, e, in, R2); m.quad(a, d, e, e, in, 0xC9D0DF); m.quad(b, c, f, f, in, 0xC9D0DF); m.quad(a, b, c, d, {0, -.4f, 0}, R2); m.box(.5f, -.72f, .2f, .2f, .5f, .2f, 0xB0604F);
+  m.layer = 1; m.box(0, .62f, -.56f, .34f, .6f, .03f, 0x5EC8A0); m.box(-.48f, .4f, -.56f, .34f, .34f, .03f, 0xFFD25E); m.box(.48f, .4f, -.56f, .34f, .34f, .03f, 0x34507E); m.layer = 0;
+}
 void gBeta(Mesh& m) {  // a flask
   m.cyl({0, -1.0f, 0}, {0, -.88f, 0}, .36f, .36f, 18, STEEL, WH); m.cyl({0, .3f, 0}, {0, .82f, 0}, .5f, .82f, 22, 0xFF8FB3, 0xFFB3CB); m.cyl({0, .82f, 0}, {0, .92f, 0}, .82f, .74f, 22, 0xE0668F, 0xE0668F); m.ball({-.2f, .06f, -.1f}, .1f, 9, 6, 0xFFC9DA, 0xFF8FB3); m.ball({.16f, -.24f, -.05f}, .08f, 9, 6, 0xFFC9DA, 0xFF8FB3);
   m.glass = true; m.cyl({0, -.88f, 0}, {0, -.34f, 0}, .27f, .27f, 18, 0xBFE4FF, 0xBFE4FF); m.cyl({0, -.34f, 0}, {0, .86f, 0}, .28f, .9f, 22, 0xBFE4FF, 0xBFE4FF); m.glass = false;

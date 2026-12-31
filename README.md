@@ -3,7 +3,7 @@ T-Embed CC1101 Firmware for beginners
 
 ![The nine categories in Orbit's 3D menu](previews/image-1798665166857.jpg)
 
-Orbit turns the LilyGO T-Embed CC1101 Plus into a friendly toolbox with 30 programs in nine categories, animated 3D icons and a plain-language card for each program that says what it does, how to use it and something to try first. A hidden tenth category, Beta Projects, holds six experiments.
+Orbit turns the LilyGO T-Embed CC1101 Plus into a friendly toolbox with 29 programs in nine categories, animated 3D icons and a plain-language card for each program that says what it does, how to use it and something to try first. A hidden tenth category, Beta Projects, holds seven experiments. Its mascot is Plush the seal.
 
 It starts from [Launcher](https://github.com/bmorcelli/Launcher), next to your other firmware, and does not replace it.
 
@@ -19,10 +19,10 @@ It starts from [Launcher](https://github.com/bmorcelli/Launcher), next to your o
 | Bluetooth | Bluetooth Radar (find lost gadgets), Tracker Finder, Media Remote |
 | Remotes | Infrared Remote, My Library (opens Flipper files from your SD card) |
 | Phone & GPS | Phone Link, Speedometer, GPS Explorer, Motion Lab |
-| Play | Plush the seal, Sound Lab with a tuner, Light Show |
+| Play | Sound Lab with a tuner, Light Show |
 | Tools | Stopwatch, Timer, Alarm, Counter, Weather |
 | System | Settings, Device Check |
-| Beta Projects (off at first) | Phone Camera, Screen Mirror, iPod Mode, Spotify Remote, Signal Compass, Motion Sense |
+| Beta Projects (off at first) | Phone Camera, Screen Mirror, iPod Mode, Spotify Remote, Signal Compass, Motion Sense, House Map |
 
 ![Every program](previews/programs.jpg)
 
@@ -44,18 +44,29 @@ Nothing here is private, because anyone nearby with a suitable receiver can list
 
 ![Beta Projects: the camera, iPod Mode, Spotify Remote, Signal Compass, Motion Sense and the settings](previews/new-in-1.1.1.jpg)
 
-These are experiments that may not work properly yet. Turn on **System > Settings > Developer Options** and the category appears in the menu. Settings also shows your Orbit version.
+These are experiments that may not work properly yet. Turn on **System > Settings > Developer Options** and the category appears in the menu. Settings also shows your Orbit version. Press it for a small surprise.
 
 | Project | What it does | Needs |
 |---|---|---|
 | Phone Camera | Shows your phone's camera. Turn to zoom, press for a photo, hold to start or stop a video. Photos and videos are saved on your phone. | The Android or iPhone app |
 | Screen Mirror | Shows another screen. Press to enlarge it, then turn to scroll. | The Android app, or the website in Chrome on a computer |
-| iPod Mode | Plays your MP3 and WAV files from the SD card | An SD card |
+| iPod Mode | Plays your MP3 and WAV files on the T-Embed itself, through its speaker | An SD card |
 | Spotify Remote | Shows what Spotify is playing and controls it | Spotify Premium and a key of your own, see below |
 | Signal Compass | Guesses which direction a radio signal comes from while you turn around | Phone Link, for the compass |
 | Motion Sense | Notices movement in the room by watching your router's WiFi. It is a toy, not an alarm system. | WiFi nearby |
+| House Map | Draws a simple map of your rooms and guesses in which one somebody moves | Several WiFi routers nearby, and Phone Link for the map |
 
 Screen Mirror is not Chromecast. Only devices certified by Google can receive that. An iPhone cannot share its screen with Orbit yet.
+
+### House Map
+
+![Walking through the rooms, teaching a room, and a guess](previews/house-map.jpg)
+
+1. **Walk and add rooms:** connect Orbit Link, hold your phone and the T-Embed together, and walk from room to room. Press in every room and pick its name. Without a phone, just press in every room and Orbit places them by itself.
+2. **Teach a room:** put the T-Embed where it will stay. Keep still, go to the room when Orbit tells you, and walk around in it until the next tune. This takes about a minute per room.
+3. **Watch for movement:** the room that fits best lights up, with a number for how sure Orbit is. Turn the dial to make it more or less sensitive.
+
+It works by noticing how people change the WiFi signals of the routers around you, so it needs several of them. Neighbours' routers count too, and Orbit only listens to them. It cannot tell who moves or count people, it often misses somebody who sits still, and pets set it off. Teach the rooms again when you move the T-Embed or large furniture. It is a guess and not an alarm system. Only use it where everybody who lives there knows about it.
 
 ### Add music to iPod Mode
 
@@ -66,7 +77,9 @@ Open **iPod Mode > Add music** and choose a way:
 
 You can also copy songs into the folder `music` on the SD card yourself.
 
-**AirPods and other Bluetooth headphones cannot connect to the T-Embed**, because its chip lacks the kind of Bluetooth that they use for music. To use them, choose **Listen on my phone: AirPods**. Your phone then plays the songs from the T-Embed over its WiFi, with your headphones connected to the phone, and the dial still controls them.
+When a song has arrived, press the dial to play it on the T-Embed. Every song in the list plays there too.
+
+**AirPods and other Bluetooth headphones cannot connect to the T-Embed**, because its chip lacks the kind of Bluetooth that they use for music. To use them, choose **Play on a phone instead**. Your phone then plays the songs from the T-Embed over its WiFi, with your headphones connected to the phone, and the dial still controls them.
 
 ### Connect Spotify
 

@@ -72,10 +72,6 @@ App apps[] = {
    "Colour effects for the light ring around the dial: rainbow, campfire, ocean, a reading lamp and more.",
    "Turn to change the effect. Hold the dial to switch the lights off or on, here or on any screen. In Colour picker, press and turn to choose your own.",
    "Put it on your desk as a campfire.", iLight, appLight},
-  {"Plush", "Orbit's seal, and your little pet", 0x8FD4FF,
-   "Meet Plush, Orbit's mascot seal. He is also a tiny pet: keep him fed, happy and rested. His needs drop slowly over real time, even while the device is off, so look in now and then.",
-   "Turn to choose Feed, Play, Nap or Pet, and press to do it. The bars on the right show how he feels. He remembers his mood between uses.",
-   "Feed him, then give him a pet and watch the hearts.", iPlush, appPlush},
   {"Tracker Finder", "Spot hidden AirTags and tags", 0x8B5CF6,
    "Looks for the Bluetooth beacons that lost-item trackers send out (Apple Find My, Samsung SmartTag, Tile, Google) and lists the ones near you, so you can check whether an unknown tracker is travelling with you.",
    "Turn to choose a tracker and press to hunt it with a warmer/colder meter. A tracker seen for several minutes is flagged. This is a detector only: a single antenna cannot point a direction.",
@@ -133,9 +129,9 @@ App apps[] = {
    "Connect Orbit Link and tap Share screen. Press to make the picture larger, then turn to scroll.",
    "Share a browser window from your computer and scroll it with the dial.", iMirror, appMirror},
   {"iPod Mode", "Your own songs, MP3 or WAV", 0xFF6B9A,
-   "Beta. Plays songs from the folder music on the SD card through the speaker. AirPods cannot connect to the T-Embed, because its chip lacks the kind of Bluetooth they need. Your phone can play the songs instead, and then its AirPods work.",
+   "Beta. Plays songs from the SD card on the T-Embed itself, through its speaker, without a phone. AirPods cannot connect to it, because its chip lacks the kind of Bluetooth they need.",
    "Choose Add music to send songs from Orbit Link or a browser. While a song plays, turn for volume, press to pause, and hold the dial to switch to choosing songs.",
-   "Pick Add music, then Listen on my phone, and control the songs from here.", iPod, appIpod},
+   "Pick a song in the list and turn the dial to make it louder.", iPod, appIpod},
   {"Spotify Remote", "What is playing, and the controls", 0x1ED760,
    "Beta. Shows the song Spotify is playing on your phone, computer or speaker, and controls it. The music comes from there, not from the T-Embed. Controlling it needs Spotify Premium.",
    "In Orbit Link, tap the gear and connect Spotify. Then turn for volume, press to pause, and hold the dial to switch to changing songs.",
@@ -148,6 +144,10 @@ App apps[] = {
    "Beta. People walking around change how strongly your router's WiFi arrives. This watches the strength and tells you when something moves. It is a toy, not an alarm system.",
    "Put the T-Embed down across the room from your router and keep still while it learns. Turn to change the sensitivity, press for sound on or off.",
    "Walk between the T-Embed and the router and watch the bars.", iSense, appSense},
+  {"House Map", "Which room has movement?", 0x5EC8A0,
+   "Beta. You walk through your home once and Orbit draws a simple map of your rooms. Then it guesses in which one somebody moves, from tiny changes in the WiFi around you. It is often wrong and is not an alarm system. Use it only where everybody knows.",
+   "Press for the options: add your rooms, then leave the T-Embed in one place and teach it each room by walking around in it.",
+   "Start with two rooms that are far apart, then add more.", iHouse, appHouse},
 };
 const int appCount = sizeof(apps) / sizeof(apps[0]);
 
@@ -159,10 +159,10 @@ Group groups[] = {
   {"Bluetooth", "Gadgets, trackers and music", 0x5B8CFF, iBle, {appBle, appTrackers, appRemote}},
   {"Remotes", "Infrared and your SD card files", 0xFF5C7A, iIr, {appIr, appLibrary}},
   {"Phone & GPS", "Speed, position and motion", 0x36E0B0, gPlace, {appPhone, appSpeed, appGps, appMotion}},
-  {"Play", "Plush the seal, sound and lights", 0x8FD4FF, iPlush, {appPlush, appSound, appLight}},
+  {"Play", "Sound, tuner and light shows", 0x8FD4FF, iPlush, {appSound, appLight}},
   {"Tools", "Clock, counter and weather", 0xFF6B7F, gTools, {appStopwatch, appTimer, appAlarm, appCounter, appWeather}},
   {"System", "Settings and device check", 0xAAB6D3, iSet, {appSettings, appCheck}},
-  {"Beta Projects", "Experiments that may not work", 0xFF8FB3, gBeta, {appCamera, appMirror, appIpod, appSpotify, appCompass, appSense}},  // stays last: only shown with Developer Options
+  {"Beta Projects", "Experiments that may not work", 0xFF8FB3, gBeta, {appCamera, appMirror, appIpod, appSpotify, appCompass, appSense, appHouse}},  // stays last: only shown with Developer Options
 };
 const int groupCount = sizeof(groups) / sizeof(groups[0]);
 

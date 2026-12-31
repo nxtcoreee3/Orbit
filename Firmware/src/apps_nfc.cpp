@@ -93,7 +93,7 @@ void appNfc() {
     if (!on) on = nfc::open();
     if (s == nfc::MISSING) { message("NFC reader not answering", "The PN532 chip did not reply. Press to try again. If that does not help, switch the T-Embed off and on.", BAD); if (in.click) on = nfc::open(); present(); continue; }
     if (s != nfc::READY) { spinner(160, 76, cur->col); text(160, 104, "Waking the reader...", DIM, F_M, lgfx::top_center); present(); continue; }
-    if (!have && nfc::found(g)) { have = true; pop = 0; hw::tick(1760, 60); plush::reward(8); }
+    if (!have && nfc::found(g)) { have = true; pop = 0; hw::tick(1760, 60); }
     if (have) {
       pop += (1 - pop) * ease(.15f); draw3d(cur->mesh, 58, 88, 40 * anim(pop, 1), sway(), .2f);
       text(116, 30, g.kind.c_str(), TXT, F_B); panel(112, 52, 200, 24, PANEL); clipText(120, 58, 186, "ID " + g.id, cur->col, F_M); if (g.info.length()) clipText(116, 84, 196, g.info, TXT, F_M);

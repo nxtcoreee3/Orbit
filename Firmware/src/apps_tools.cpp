@@ -171,13 +171,47 @@ static void face(LGFX_Sprite& p, int cx, int cy, Col rim) {
   for (int y = 0; y < 56; y++) for (int x = 0; x < 56; x++) { float d = 28 - sqrtf((x - 27.5f) * (x - 27.5f) + (y - 27.5f) * (y - 27.5f)); if (d <= 0) continue; uint16_t v = p.readPixel(x, y); Col c = (Col)(v >> 11 << 19 | (v >> 5 & 63) << 10 | (v & 31) << 3); cv.drawPixel(cx - 28 + x, cy - 28 + y, d < 1 ? mix(rim, c, d) : c); }
 }
 static void credits() {
-  Mesh o; buildOrbit(o); In in; LGFX_Sprite nxt, claude; for (auto* s : {&nxt, &claude}) { s->setPsram(true); s->setColorDepth(16); s->createSprite(56, 56); } nxt.drawJpg(PIC_NXT, sizeof PIC_NXT); claude.drawJpg(PIC_CLAUDE, sizeof PIC_CLAUDE);
+  Mesh o; buildPlush(o); In in; LGFX_Sprite nxt, claude; for (auto* s : {&nxt, &claude}) { s->setPsram(true); s->setColorDepth(16); s->createSprite(56, 56); } nxt.drawJpg(PIC_NXT, sizeof PIC_NXT); claude.drawJpg(PIC_CLAUDE, sizeof PIC_CLAUDE);
   while (!in.click && !in.back) {
-    in = hw::poll(); backdrop(0xD97757, 0); draw3d(o, 160, 68, 20, anim(t * .8f, .4f), .3f, .2f); text(160, 6, "Orbit was made by", DIM, F_M, lgfx::top_center);
+    in = hw::poll(); backdrop(0xD97757, 0); draw3d(o, 160, 68 + anim(sinf(t * 2 + 1) * 2), 24, sway(.5f), .15f); text(160, 6, "Orbit was made by", DIM, F_M, lgfx::top_center);
     face(nxt, 72, 66 + anim(sinf(t * 2) * 3), 0x5B8CFF); face(claude, 248, 66 + anim(sinf(t * 2 + 2) * 3), 0xD97757);
     text(72, 106, "nxtcoreee3", TXT, F_B, lgfx::top_center); text(72, 125, "Creator", DIM, F_M, lgfx::top_center); text(248, 106, "Claude", TXT, F_B, lgfx::top_center); text(248, 125, "AI developer", DIM, F_M, lgfx::top_center);
     hintLine("Press: return"); for (int i = 0; i < LEDS; i++) hw::led(i, mix(0, mix(0x5B8CFFu, 0xD97757u, .5f + .5f * sinf(t * 2 + i * .785f)), .5f)); hw::ledShow(); present();
   }
+}
+
+// ---------------------------------------------------------------- the Earth, behind "Orbit version"
+// 120 x 60 squares of 3 degrees, one bit each: 1 is land. From the date line and the north pole.
+static const uint8_t LAND[900] PROGMEM = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,24,248,3,0,0,0,0,0,0,0,0,0,0,0,192,255,255,31,0,14,0,0,0,0,0,0,0,0,0,0,192,255,63,0,0,0,0,240,0,0,0,0,0,56,0,0,254,31,0,0,128,1,255,7,0,0,128,7,224,33,14,252,15,0,48,0,248,255,255,255,1,224,255,255,255,57,252,3,0,254,253,255,255,255,255,255,224,255,255,127,112,248,96,0,247,255,255,255,255,255,255,224,255,255,31,12,112,0,192,243,255,255,255,255,255,127,128,195,255,31,124,0,0,192,243,255,255,255,255,143,3,0,0,255,255,252,0,0,140,248,255,255,255,255,3,3,0,0,254,255,255,1,0,222,255,255,255,255,255,7,1,0,0,252,255,127,0,0,248,255,255,255,255,255,15,0,0,0,248,63,127,0,0,248,127,238,255,255,255,3,0,0,0,248,127,62,0,0,248,63,206,255,255,255,8,0,0,0,248,255,15,0,0,30,251,207,255,255,127,8,0,0,0,248,255,7,0,0,14,232,255,255,255,79,4,0,0,0,240,255,3,0,0,252,0,255,255,255,15,2,0,0,0,224,255,1,0,0,254,187,255,255,255,31,0,0,0,0,192,31,1,0,0,255,255,255,255,255,15,0,0,0,0,0,15,0,0,128,255,255,31,255,255,15,0,0,0,0,0,14,0,0,128,255,255,254,248,255,3,0,0,0,0,0,78,16,0,192,255,255,127,240,248,0,0,0,0,0,0,120,0,0,192,255,255,63,112,240,16,0,0,0,0,0,192,0,0,128,255,255,7,96,224,0,0,0,0,0,0,128,121,0,128,255,255,31,32,192,0,0,0,0,0,0,0,254,1,0,255,255,15,0,32,32,0,0,0,0,0,0,252,7,0,128,255,15,0,32,12,0,0,0,0,0,0,252,7,0,128,255,7,0,48,6,0,0,0,0,0,0,254,31,0,128,255,3,0,96,22,3,0,0,0,0,0,254,127,0,0,255,1,0,64,0,14,0,0,0,0,0,254,255,0,0,255,1,0,0,0,28,0,0,0,0,0,252,255,0,0,255,1,0,0,0,0,0,0,0,0,0,248,127,0,0,255,1,0,0,192,9,0,0,0,0,0,240,127,0,0,255,25,0,0,224,31,0,0,0,0,0,224,127,0,0,255,8,0,0,240,63,0,0,0,0,0,240,63,0,0,254,8,0,0,252,63,0,0,0,0,0,240,15,0,0,126,0,0,0,252,127,0,0,0,0,0,240,15,0,0,126,0,0,0,252,127,0,0,0,0,0,240,7,0,0,60,0,0,0,252,127,0,0,0,0,0,240,3,0,0,0,0,0,0,8,62,0,0,0,0,0,240,1,0,0,0,0,0,0,0,60,64,0,0,0,0,112,0,0,0,0,0,0,0,0,0,64,0,0,0,0,56,0,0,0,0,0,0,0,0,0,48,0,0,0,0,56,0,0,0,0,0,0,0,0,0,0,0,0,0,0,24,0,0,0,0,0,0,0,0,0,0,0,0,0,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,64,0,0,0,0,224,255,255,255,7,0,0,0,0,0,120,0,0,248,255,255,255,255,255,255,3,0,0,0,254,255,0,192,255,255,255,255,255,255,255,7,0,248,255,255,255,15,240,255,255,255,255,255,255,255,15,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255};
+static float landAt(float x, float y) {  // smooth, so that coasts are not square
+  x -= .5f; y -= .5f; int x0 = floorf(x), y0 = floorf(y); float fx = x - x0, fy = y - y0, v = 0;
+  for (int i = 0; i < 4; i++) { int px = (x0 + (i & 1) + 240) % 120, py = constrain(y0 + (i >> 1), 0, 59), b = py * 120 + px; if (LAND[b >> 3] >> (b & 7) & 1) v += (i & 1 ? fx : 1 - fx) * (i >> 1 ? fy : 1 - fy); } return v;
+}
+static float puff(int x, int y, int nx) { x = ((x % nx) + nx) % nx; uint32_t h = x * 374761393u + y * 668265263u + nx * 97u; h = (h ^ h >> 13) * 1274126177u; return ((h ^ h >> 16) & 1023) / 1023.f; }
+static float cloud(float u, float v) {  // drifting shapes, coarse to fine. u and v 0 to 1, and u closes around the Earth
+  float s = 0, a = .52f; v += .012f * sinf(u * 12.566f); for (int n = 9; n < 80; n *= 2, a *= .5f) { float x = u * n + v * n * .5f * sinf(u * 6.2832f) * .3f, y = v * n * 1.3f; int i = floorf(x), j = floorf(y); float f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); s += a * ((puff(i, j, n) * (1 - f) + puff(i + 1, j, n) * f) * (1 - g) + (puff(i, j + 1, n) * (1 - f) + puff(i + 1, j + 1, n) * f) * g); } return s;
+}
+static void earth() {
+  const int R = 58, D = R * 2, CX = 160, CY = 70; struct Px { uint8_t x, y, lat, light; uint16_t lon; }; auto* px = (Px*)ps_malloc(sizeof(Px) * D * D); if (!px) return; int n = 0; const float T = .41f;
+  for (int y = 0; y < D; y++) for (int x = 0; x < D; x++) {  // where on the ball each point is. Only the turning is left for every picture
+    float u = (x + .5f - R) / R, v = (R - y - .5f) / R, q = u * u + v * v; if (q >= 1) continue; float w = sqrtf(1 - q), a = u * cosf(T) - v * sinf(T), b = u * sinf(T) + v * cosf(T);
+    px[n++] = {(uint8_t)x, (uint8_t)y, (uint8_t)std::min(239.f, (.5f - asinf(constrain(b, -1.f, 1.f)) / (float)PI) * 240), (uint8_t)(constrain(-.45f * u + .4f * v + .8f * w + .35f * (1 - w) * (1 - w), .14f, 1.f) * 255), (uint16_t)(int)(atan2f(a, w) / (2 * PI) * 65536)};
+  }
+  uint16_t* map = (uint16_t*)ps_malloc(480 * 240 * 2);  // the whole Earth in colour, unrolled
+  if (map) for (int y = 0; y < 240; y++) { float lat = 90 - (y + .5f) * .75f; for (int x = 0; x < 480; x++) {
+    float l = landAt(x / 4.f, y / 4.f), lon = x * .75f - 180, dry = std::max(0.f, 1 - fabsf(fabsf(lat) - 23) / 12) * (lon > -20 && lon < 62 && lat > 0 ? 1 : lon > 112 ? .8f : .25f); Col c = l > .5f ? mix(mix(0x3FA866, 0x6E9A5A, std::max(0.f, (lat - 45) / 30)), 0xD9B871, constrain(dry * 1.5f, 0.f, 1.f)) : mix(0x1F5FC8, 0x3F8BE8, constrain(l * 2, 0.f, 1.f));
+    if (lat < -62 && l > .5f) c = 0xF2F7FF; if (lat > 60 && lon > -74 && lon < -15 && l > .5f) c = 0xF2F7FF; if (lat > 79) c = mix(c, 0xF2F7FF, .8f);
+float cl = cloud(x / 480.f, y / 240.f); if (cl > .54f) c = mix(c, 0xFFFFFF, std::min(.85f, (cl - .54f) * 5)); map[y * 480 + x] = lgfx::color565(c >> 16, c >> 8 & 255, c & 255);
+  } }
+  Mesh seal; buildPlush(seal); In in; float spin = .02f, pos = 0; hw::flushInput();
+  while (map && !in.click && !in.back) {
+    in = input(); pos += dt * .045f + in.turn * .025f; pos -= floorf(pos); backdrop(0x1B2A55, 4); float o = t * .7f, sx = CX + cosf(o) * 112, sy = CY - 6 + sinf(o) * 26; bool front = sinf(o) > 0; auto plush = [&] { draw3d(seal, sx, sy, 15 + sinf(o) * 4, sinf(o) > 0 ? .9f : -.9f, .1f, sinf(t) * .25f); };
+    if (!front) plush(); for (int i = 4; i; i--) cv.fillCircle(CX, CY, R - 1 + i, mix(BG, 0x6FB4FF, .62f - i * .14f)); uint16_t turn = (uint16_t)(int)((spin - pos) * 65536);
+    for (int i = 0; i < n; i++) { const Px& p = px[i]; uint16_t c = map[p.lat * 480 + ((uint32_t)(uint16_t)(p.lon + turn) * 480 >> 16)]; int l = p.light; cv.drawPixel(CX - R + p.x, CY - R + p.y, (uint16_t)(((c >> 11) * l >> 8) << 11 | ((c >> 5 & 63) * l >> 8) << 5 | ((c & 31) * l >> 8))); }
+    if (front) plush(); text(160, 133, "I'm running Orbit " ORBIT_VERSION "!", TXT, F_BB, lgfx::top_center); hintLine("Turn: spin    Press: return");
+    for (int i = 0; i < LEDS; i++) hw::led(i, mix(0x0A2A60, 0x3FA866, .5f + .5f * sinf(t * 1.5f + i * .785f))); hw::ledShow(); present();
+  }
+  free(px); free(map);
 }
 
 // ---------------------------------------------------------------- Settings
@@ -205,6 +239,7 @@ void appSettings() {
         case UNITS: c.mph = !c.mph; break;
         case CARDS: c.seen = 0; c.onboarded = false; done = true; break;
         case DEV: c.dev = !c.dev; break;
+        case VERSION: earth(); in = In(); hw::flushInput(); break;
         case CREDITS: credits(); in = In(); hw::flushInput(); break;
         case LAUNCHER: hw::save(); hw::toLauncher(); break;
         case SLEEP: hw::save(); hw::sleepNow(); break;

@@ -66,7 +66,7 @@ void sendText(const char* s) {
   Packet p = blank(radiopkt::TEXT); p.a = std::min<int>(strlen(s), radiopkt::BODY); memcpy(p.body, s, p.a); radiopkt::seal(p);
   rxStop(); panel(96, 70, 128, 30, BAD); text(160, 77, "Sending", BG, F_B, lgfx::top_center); present();
   cc::dataTx(gFreq); for (int i = 0; i < 3; i++) { cc::dataSend(&p); if (i < 2) delay(35); } cc::dataEnd();
-  note(myId, s); hw::tick(1800, 60); plush::reward(5); rxStart();
+  note(myId, s); hw::tick(1800, 60); rxStart();
 }
 const uint32_t LONGEST = 60000;
 void talkPicture(uint32_t ms, float level) {
@@ -89,7 +89,7 @@ void talk() {
     if (millis() - drawn > 160) { drawn = millis(); talkPicture(millis() - t0, std::min(1.f, mic.level / 9000)); present(); }
   }
   if (sent) { Packet e = blank(radiopkt::END); radiopkt::seal(e); for (int i = 0; i < 3; i++) cc::dataSend(&e); }
-  cc::dataEnd(); hw::micEnd(); uint32_t ms = millis() - t0; if (ms > 500) { note(myId, "Voice, " + String((int)(ms + 500) / 1000) + " s", true); plush::reward(5); } hw::ledFill(0); hw::ledShow(); rxStart(); hw::flushInput();
+  cc::dataEnd(); hw::micEnd(); uint32_t ms = millis() - t0; if (ms > 500) { note(myId, "Voice, " + String((int)(ms + 500) / 1000) + " s", true); } hw::ledFill(0); hw::ledShow(); rxStart(); hw::flushInput();
 }
 }  // namespace
 

@@ -131,6 +131,10 @@ static void heard(void* buf, wifi_promiscuous_pkt_type_t kind) {
   if (kind != WIFI_PKT_MGMT) return; auto* p = (const wifi_promiscuous_pkt_t*)buf; if (p->rx_ctrl.sig_len < 24 || p->payload[0] != 0x80 || memcmp(p->payload + 10, apMac, 6)) return;  // beacons: always the same power and speed
   gotSum += p->rx_ctrl.rssi; gotN++;
 }
+void sniff(void (*cb)(void*, wifi_promiscuous_pkt_type_t), int ch) {  // calls back for every beacon on this channel; null stops
+  if (!cb) { esp_wifi_set_promiscuous(false); esp_wifi_set_promiscuous_rx_cb(nullptr); return; }
+  esp_wifi_set_promiscuous(false); wifi_promiscuous_filter_t f = {}; f.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT; esp_wifi_set_promiscuous_filter(&f); esp_wifi_set_promiscuous_rx_cb(cb); esp_wifi_set_promiscuous(true); esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
+}
 void appSense() {
   In in; String name; int ch = 0, best = -128; bool ready = false, armed = true; float mean = 0, wob = 0, calm = 0, hist[100] = {}; int n = 0, still_ = 0; uint32_t at = 0, moved = 0, t0 = millis(), quietAt = millis(); int sens = 5;
   phone::yieldForWifi(true); WiFi.persistent(false); WiFi.mode(WIFI_STA); WiFi.disconnect(); WiFi.scanNetworks(true, false);
@@ -138,7 +142,7 @@ void appSense() {
     if (!ready) {
       int k = WiFi.scanComplete(); if (k >= 0) {
         for (int i = 0; i < k; i++) if (WiFi.RSSI(i) > best) { best = WiFi.RSSI(i); ch = WiFi.channel(i); name = WiFi.SSID(i); memcpy(apMac, WiFi.BSSID(i), 6); } WiFi.scanDelete();
-        if (ch) { esp_wifi_set_promiscuous(false); wifi_promiscuous_filter_t f = {}; f.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT; esp_wifi_set_promiscuous_filter(&f); esp_wifi_set_promiscuous_rx_cb(heard); esp_wifi_set_promiscuous(true); esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE); ready = true; quietAt = at = millis(); } else WiFi.scanNetworks(true, false);
+        if (ch) { sniff(heard, ch); ready = true; quietAt = at = millis(); } else WiFi.scanNetworks(true, false);
       } else if (k == WIFI_SCAN_FAILED) WiFi.scanNetworks(true, false);
       spinner(160, 80, cur->col); text(160, 104, millis() - t0 > 15000 ? "No WiFi network found yet" : "Looking for a strong WiFi network...", DIM, F_M, lgfx::top_center); present(); continue;
     }
@@ -156,5 +160,5 @@ void appSense() {
     float line = 3.2f - sens * .28f; cv.fillRect(10, 100, 300, 48, PANEL); for (int i = 0; i < 100; i++) { int h = std::min(46.f, hist[i] * 11); if (h > 0) cv.fillRect(10 + i * 3, 148 - h, 2, h, hist[i] > line ? BAD : cur->col); } cv.drawFastHLine(10, 148 - (int)(line * 11), 300, WARN);
     hw::ledFill(mix(0, c, move ? .8f : .15f)); hw::ledShow(); present();
   }
-  esp_wifi_set_promiscuous(false); esp_wifi_set_promiscuous_rx_cb(nullptr); WiFi.scanDelete(); WiFi.mode(WIFI_OFF); phone::yieldForWifi(false);
+  sniff(nullptr, 0); WiFi.scanDelete(); WiFi.mode(WIFI_OFF); phone::yieldForWifi(false);
 }

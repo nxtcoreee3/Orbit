@@ -45,6 +45,7 @@ struct Saver {
   void stop() { if (!open) return; hw::Bus b; f.close(); open = false; SD.remove(PART); }
 };
 Saver saver; uint8_t* box; enum { BOX = 16384 };
+String fresh;  // the newest song that arrived
 String note; uint32_t noteAt; Col noteCol;
 void say(const String& s, Col c) { note = s; noteCol = c; noteAt = millis(); }
 void receive() {  // from the app or the website, over Bluetooth
@@ -54,7 +55,7 @@ void receive() {  // from the app or the website, over Bluetooth
   }
   if (!saver.open) return; if (phone::uploading().gone) { saver.stop(); phone::upload(phone::UP_NONE); say("The song stopped halfway", WARN); return; }
   for (int k = 0; k < 2; k++) { int n = phone::songData(box, BOX); if (!n) break; if (!saver.add(box, n)) { saver.stop(); phone::upload(phone::UP_FULL); say("The SD card is full", BAD); return; } }
-  if (!saver.left) { uint8_t r = saver.finish(); phone::upload(r); if (r == phone::UP_SAVED) { say("Added: " + title(saver.name), GOOD); look(); } else say("That file is not a song Orbit can play", BAD); }
+  if (!saver.left) { uint8_t r = saver.finish(); phone::upload(r); if (r == phone::UP_SAVED) { fresh = saver.name; say("Added: " + title(saver.name), GOOD); look(); } else say("That file is not a song Orbit can play", BAD); }
 }
 
 // ---- in a browser, over Orbit's own WiFi
@@ -64,10 +65,11 @@ button,label.b{display:block;width:100%;min-height:50px;padding:12px;border:0;bo
 progress{width:100%;height:10px;margin-top:12px;accent-color:#ff6b9a}ul{list-style:none;margin:8px 0;padding:0}li button{background:none;color:#e8ecf8;text-align:left;font-weight:400;border-bottom:1px solid #232b45;border-radius:0;padding:10px 2px;overflow-wrap:anywhere}li button.on{color:#ff8fb3;font-weight:600}[hidden]{display:none}</style></head><body><main>
 <h1>iPod Mode</h1><p>Songs go straight to the SD card in your T-Embed.</p>
 <input type="file" id="f" accept=".mp3,.wav,audio/mpeg,audio/wav" multiple><label class="b" for="f">Add songs</label><progress id="g" max="1" value="0" hidden></progress><p id="s" role="status"></p>
-<h2>Listen on this phone</h2><p id="l">Your phone plays the songs, so AirPods or any headphones connected to it work. The dial on the T-Embed picks the song. Keep this page open.</p><button id="p" class="q">Start listening</button>
-<h2>Songs</h2><ul id="u"></ul></main><script>
+<p>Then press the dial on the T-Embed to play them there.</p>
+<h2>Songs</h2><ul id="u"></ul>
+<h2>Play on this phone instead</h2><p id="l">Your phone plays the songs, so AirPods or any headphones connected to it work. The dial on the T-Embed picks the song. Keep this page open.</p><button id="p" class="q">Start listening</button></main><script>
 const $=i=>document.getElementById(i),a=new Audio();let songs=[],on=false,cur=-1,ver=-1,busy=0,url='',want=null,ended=0;
-async function list(){songs=await(await fetch('/songs')).json();$('u').replaceChildren(...songs.map((n,i)=>{const l=document.createElement('li'),b=document.createElement('button');b.textContent=n.replace(/\.[^.]+$/,'');b.onclick=()=>{if(!on)start();fetch('/pick?i='+i,{method:'POST'})};l.append(b);return l}));if(!songs.length)$('u').textContent='No songs yet.'}
+async function list(){songs=await(await fetch('/songs')).json();$('u').replaceChildren(...songs.map((n,i)=>{const l=document.createElement('li'),b=document.createElement('button');b.textContent=n.replace(/\.[^.]+$/,'');b.onclick=()=>{if(!on){$('l').textContent='Tap Start listening first to hear songs on this phone. For the speaker of the T-Embed, choose the song there.';$('l').scrollIntoView();return}fetch('/pick?i='+i,{method:'POST'})};l.append(b);return l}));if(!songs.length)$('u').textContent='No songs yet.'}
 function send(f){return new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open('POST','/up?n='+encodeURIComponent(f.name));x.upload.onprogress=e=>{$('g').value=e.loaded/e.total};x.onload=()=>x.status<300?ok():no(x.responseText);x.onerror=()=>no('The connection to the T-Embed broke.');x.send(f)})}
 $('f').onchange=async()=>{const l=[...$('f').files];let n=0,bad='';$('g').hidden=false;for(const f of l){$('s').textContent='Sending '+f.name;$('g').value=0;try{await send(f);n++}catch(e){bad=f.name+': '+e}}$('g').hidden=true;$('s').textContent=(n?n+(n>1?' songs added. ':' song added. '):'')+bad;$('f').value='';list()};
 const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
@@ -95,18 +97,18 @@ void answer(web::Request& r) {
   if (r.path == "/up" && r.post) {
     uint32_t all = r.length; uint8_t s = all ? saver.start(r.arg("n"), all) : phone::UP_NOT_A_SONG; upPart = 0;
     while (s == phone::UP_READY && r.length) { int n = r.body(box, BOX); if (!n) s = phone::UP_FAILED; else if (!saver.add(box, n)) s = phone::UP_FULL; upPart = 100 - (int)((uint64_t)r.length * 100 / all); }
-    if (s == phone::UP_READY) s = saver.finish(); else saver.stop(); upPart = -1; if (s == phone::UP_SAVED) { look(); r.send(200, "text/plain", "ok"); return; }
+    if (s == phone::UP_READY) s = saver.finish(); else saver.stop(); upPart = -1; if (s == phone::UP_SAVED) { look(); { Hold h; fresh = saver.name; } r.send(200, "text/plain", "ok"); return; }
     r.send(s == phone::UP_NOT_A_SONG ? 415 : 507, "text/plain", s == phone::UP_NOT_A_SONG ? "this is not an MP3 or WAV file Orbit can play." : s == phone::UP_FULL ? "the SD card is full." : "the SD card did not take it."); return;
   }
   r.send(404, "text/plain", "Not found");
 }
 void serve(void*) { while (serving) { web::poll(answer); vTaskDelay(pdMS_TO_TICKS(5)); } served = true; vTaskDelete(nullptr); }
-void inBrowser() {
-  music::end(); far_.on = false; far_.play = true; far_.v = 1; bool up = web::begin(); IPAddress ip = WiFi.softAPIP(); served = false; serving = true;
+bool inBrowser(String& play) {
+  bool yes = false; fresh = ""; music::end(); far_.on = false; far_.play = true; far_.v = 1; bool up = web::begin(); IPAddress ip = WiFi.softAPIP(); served = false; serving = true;
   if (!up || xTaskCreatePinnedToCore(serve, "songs", 8192, nullptr, 2, nullptr, 0) != pdPASS) { serving = false; served = true; up = false; } In in; hw::flushInput();
-  while (frame(in, far_.on ? "Turn: song    Press: pause    Top button: stop" : "Top button: stop the WiFi")) {
+  while (frame(in, far_.on ? "Turn: song    Press: pause    Top button: stop" : upPart < 0 && fresh.length() ? "Press: play it on the T-Embed" : "Top button: stop the WiFi")) {
     if (!up) { message("WiFi did not start", "Please switch the T-Embed off and on, then try again.", BAD); present(); continue; }
-    bool here = far_.on && millis() - far_.seen < 5000;
+    bool here = far_.on && millis() - far_.seen < 5000; if (!here && in.click && upPart < 0) { Hold h; if (fresh.length()) { play = fresh; yes = true; break; } }
     if (here) {
       if (in.turn || in.click) { Hold h; if (in.turn) { go(in.turn); far_.v++; far_.play = true; } else far_.play = !far_.play; }
       String n; { Hold h; if (at >= 0) n = title(songs[order[at]]); } draw3d(cur->mesh, 60, 84, 38, sway(.5f), .2f);
@@ -120,7 +122,7 @@ void inBrowser() {
     }
     hw::ledFill(mix(0, cur->col, here ? .35f : .12f)); hw::ledShow(); present();
   }
-  serving = false; for (int i = 0; i < 3000 && !served; i++) delay(5); web::end(); at = -1; hw::flushInput();
+  serving = false; for (int i = 0; i < 3000 && !served; i++) delay(5); web::end(); at = -1; hw::flushInput(); return yes;
 }
 
 // ---- playing on the T-Embed itself
@@ -130,19 +132,19 @@ void playNow() {
   if (music::read(p, info_, &c) && c) { if (!art.getBuffer()) { art.setPsram(true); art.setColorDepth(16); art.createSprite(104, 104); } if (art.getBuffer()) { art.fillScreen(PANEL); haveArt = art.drawJpg(c, info_.coverSize, 0, 0, 104, 104, 0, 0, 0, 0, lgfx::middle_center); } }
   free(c); if (!info_.title.size()) info_.title = title(songs[order[at]]).c_str(); music::play(p);
 }
-void addHow() {
-  static const char* const HOW[] = {"Orbit Link app or website", "Browser over WiFi: faster", "Listen on my phone: AirPods"};
-  int k = chooseMenu("Add music", HOW, 3, cur->col); hw::flushInput(); if (k < 0) return; if (k) { inBrowser(); return; }
-  if (!phone::enabled()) phone::start(); phone::see(phone::SEE_SONGS); In in;
-  while (frame(in, "Top button: back to your songs")) {
-    receive(); phone::Upload u = phone::uploading();
+bool addHow(String& play) {  // true: play this new song now
+  static const char* const HOW[] = {"Orbit Link app or website", "Browser over WiFi: faster", "Play on a phone instead"};
+  int k = chooseMenu("Add music", HOW, 3, cur->col); hw::flushInput(); if (k < 0) return false; if (k) return inBrowser(play);
+  if (!phone::enabled()) phone::start(); phone::see(phone::SEE_SONGS); In in; fresh = "";
+  while (frame(in, fresh.length() && !saver.open ? "Press: play it here    Top button: back" : "Top button: back to your songs")) {
+    receive(); if (in.click && fresh.length() && !saver.open) { play = fresh; hw::flushInput(); return true; } phone::Upload u = phone::uploading();
     if (saver.open) { text(160, 40, "Receiving", cur->col, F_B, lgfx::top_center); clipText(24, 66, 272, u.name, TXT, F_M); bar(24, 92, 272, 8, u.size ? u.got / (float)u.size : 0, cur->col); textf(160, 110, DIM, F_M, lgfx::top_center, "%.1f of %.1f MB", u.got / 1048576.f, u.size / 1048576.f); }
     else if (noteAt && millis() - noteAt < 6000) message(noteCol == GOOD ? "Saved" : "Not saved", note.c_str(), noteCol);
     else if (phone::linked()) message("Ready for songs", "Tap Add music in Orbit Link, on your phone or on the website, and choose MP3 or WAV files. A song takes a minute or two.", GOOD);
     else message("Connect Orbit Link", "Open the Orbit Link app or the website, tap Connect, then Add music. The website works in Chrome on Android and computers.", cur->col);
     hw::ledFill(mix(0, cur->col, saver.open ? .4f : .12f)); hw::ledShow(); present();
   }
-  hw::flushInput();
+  hw::flushInput(); return false;
 }
 }  // namespace
 
@@ -166,7 +168,7 @@ void appIpod() {
       if (in.turn && tracks) { if (in.turn < 0 && music::seconds() > 4) start(0); else start(in.turn > 0 ? 1 : -1); }
       else if (in.turn) { hw::cfg.volume = constrain(hw::cfg.volume + in.turn, 0, 10); }
       if (haveArt) art.pushSprite(&cv, 10, 34); else { panel(10, 34, 104, 104, PANEL); draw3d(cur->mesh, 62, 86, 34, sway(.5f), .2f); }
-      clipText(126, 34, 184, info_.title.c_str(), TXT, F_B); clipText(126, 54, 184, info_.artist.size() ? info_.artist.c_str() : "Unknown artist", DIM, F_M);
+      clipText(126, 34, 184, info_.title.c_str(), TXT, F_B); clipText(126, 54, 184, info_.artist.size() ? info_.artist.c_str() : "On the T-Embed speaker", DIM, F_M);
       float lv = paused ? 0 : music::level(); for (int i = 0; i < 23; i++) { float h = paused ? 2 : 2 + lv * 22 * (.35f + .65f * fabsf(sinf(i * 1.7f + anim(t * (3 + i % 4))))); cv.fillRect(126 + i * 8, 98 - h, 5, h, mix(cur->col, 0xFFC145, i / 23.f)); }
       float k = music::share(); int s = music::seconds(); bar(126, 104, 184, 5, k, cur->col); textf(126, 113, DIM, F_S, lgfx::top_left, "%d:%02d", s / 60, s % 60); if (k > .02f) { int l = s / k; textf(310, 113, DIM, F_S, lgfx::top_right, "%d:%02d", l / 60, l % 60); }
       if (tracks) textf(126, 130, mix(cur->col, 0xFFFFFFu, .4f), F_S, lgfx::top_left, "Song %d of %d%s", at + 1, (int)order.size(), shuffled ? ", shuffled" : ""); else { text(126, 130, "Volume", mix(cur->col, 0xFFFFFFu, .4f), F_S); bar(172, 132, 138, 5, hw::cfg.volume / 10.f, 0xFFC145); }
@@ -175,7 +177,9 @@ void appIpod() {
     bool has = at >= 0; int extra = 2 + has, n = extra + songs.size(); sel = constrain(sel + in.turn, 0, n - 1);
     if (in.click) {
       int r = sel - has;
-      if (r < 0) player = true; else if (r == 0) { addHow(); look(); if (!(ready = music::begin())) continue; sel = std::min<int>(sel, 2 + songs.size() - 1); if (phone::enabled()) phone::see(phone::SEE_SONGS); }
+      if (r < 0) player = true; else if (r == 0) {
+        String play; bool now = addHow(play); look(); if (!(ready = music::begin())) continue; for (size_t i = 0; now && i < order.size(); i++) if (songs[order[i]] == play) { at = i; broken = 0; tracks = false; start(0); player = true; break; }
+        sel = std::min<int>(sel, 2 + songs.size() - 1); if (phone::enabled()) phone::see(phone::SEE_SONGS); }
       else if (r == 1) { shuffled = !shuffled; reorder(at >= 0 ? order[at] : -1); }
       else { int s = r - 2; if (shuffled) reorder(s); for (size_t i = 0; i < order.size(); i++) if (order[i] == s) at = i; if (!has) sel++; broken = 0; tracks = false; start(0); player = true; }
       hw::flushInput(); continue;

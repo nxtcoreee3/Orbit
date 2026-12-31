@@ -104,7 +104,7 @@ void appNfcEmu() {
     if (in.turn) { src = ((src + in.turn) % total + total) % total; loadSrc(); armed = armTarget(uid); readAt = 0; hw::tick(1400, 30); }
     if (in.click) { if (src == 0) loadSrc(); armed = armTarget(uid); readAt = 0; hw::tick(1500, 40); }
     // has a reader selected us? TgInitAsTarget answers only once something reads the tag.
-    if (armed && pnReady()) { uint8_t r[16]; int n = pnResp(r, 16, 20); if (n >= 0) { readAt = millis(); hw::tick(1900, 80); plush::reward(6); armed = armTarget(uid); } }
+    if (armed && pnReady()) { uint8_t r[16]; int n = pnResp(r, 16, 20); if (n >= 0) { readAt = millis(); hw::tick(1900, 80); armed = armTarget(uid); } }
 
     char srcName[16]; if (src == 0) strcpy(srcName, "Random ID"); else { nfccards::Card c = nfccards::get(src - 1); strncpy(srcName, c.name, 15); srcName[15] = 0; }
     bool hot = readAt && millis() - readAt < 2500;
