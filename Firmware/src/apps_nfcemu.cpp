@@ -98,7 +98,7 @@ void appNfcEmu() {
     else { nfccards::Card c = nfccards::get(src - 1); uid[0] = c.len > 0 ? c.uid[0] : 0x04; uid[1] = c.len > 1 ? c.uid[1] : 0; uid[2] = c.len > 2 ? c.uid[2] : 0; }
   };
   bool armed = ok && armTarget(uid); uint32_t readAt = 0; In in;
-  while (frame(in, ok ? "Turn: source   Press: re-arm / new UID   Top button: back" : "Top button: back")) {
+  while (frame(in, ok ? src ? "Turn: choose a card    Press: restart" : "Turn: choose a card    Press: new ID" : "Top button: back")) {
     if (!ok) { message("NFC reader not answering", "The PN532 did not reply over I2C. Check the module's switches are set to I2C, then switch the T-Embed off and on.", BAD); present(); continue; }
     int total = nfccards::count() + 1;
     if (in.turn) { src = ((src + in.turn) % total + total) % total; loadSrc(); armed = armTarget(uid); readAt = 0; hw::tick(1400, 30); }
@@ -106,18 +106,15 @@ void appNfcEmu() {
     // has a reader selected us? TgInitAsTarget answers only once something reads the tag.
     if (armed && pnReady()) { uint8_t r[16]; int n = pnResp(r, 16, 20); if (n >= 0) { readAt = millis(); hw::tick(1900, 80); plush::reward(6); armed = armTarget(uid); } }
 
-    char srcName[16]; if (src == 0) strcpy(srcName, "Random UID"); else { nfccards::Card c = nfccards::get(src - 1); strncpy(srcName, c.name, 15); srcName[15] = 0; }
-    draw3d(cur->mesh, 92, 86, 36 + (millis() - readAt < 500 ? 8 : 0), t, -.3f);
+    char srcName[16]; if (src == 0) strcpy(srcName, "Random ID"); else { nfccards::Card c = nfccards::get(src - 1); strncpy(srcName, c.name, 15); srcName[15] = 0; }
     bool hot = readAt && millis() - readAt < 2500;
-    text(176, 26, src == 0 ? "Pretending to be" : "Cloned card", DIM, F_S);
-    clipText(176, 40, 140, srcName, TXT, F_B);
-    textf(176, 56, cur->col, F_S, lgfx::top_left, "UID %02X:%02X:%02X", uid[0], uid[1], uid[2]);
-    panel(176, 74, 136, 26, hot ? mix(BG, GOOD, .35f) : PANEL);
-    text(244, 80, hot ? "Read by a reader!" : "Hold a reader here", hot ? GOOD : DIM, F_S, lgfx::top_center);
-    textf(176, 106, DIM, F_S, lgfx::top_left, "Source %d of %d - turn to change", src + 1, total);
-    text(176, 118, "Experimental: tag seen, no data", WARN, F_S);
-    for (int i = 0; i < LEDS; i++) hw::led(i, mix(0, hot ? GOOD : cur->col, .15f + .35f * powf(.5f + .5f * sinf(t * 3 - i * .785f), 2)));
-    hw::ledShow(); present();
+    draw3d(cur->mesh, 74, 86, 38 + (millis() - readAt < 500 ? 6 : 0), sway(), .2f);
+    clipText(154, 32, 158, srcName, TXT, F_BB); textf(154, 58, cur->col, F_M, lgfx::top_left, "%02X:%02X:%02X", uid[0], uid[1], uid[2]);
+    if (total > 1) textf(312, 60, DIM, F_S, lgfx::top_right, "%d of %d", src + 1, total);
+    panel(154, 80, 158, 28, hot ? mix(BG, GOOD, .35f) : PANEL); text(233, 87, hot ? "A reader saw it" : "Hold a reader here", hot ? GOOD : TXT, F_M, lgfx::top_center);
+    text(154, 118, "Experimental: readers see", DIM, F_S); text(154, 130, "the ID, but no stored data.", DIM, F_S);
+    glow(hot ? GOOD : cur->col, .15f, .5f, 3);
+    present();
   }
   digitalWrite(PIN_NFC_RST, LOW); pinMode(PIN_NFC_RST, OUTPUT);  // drop the target mode
   hw::i2cBusy = false;

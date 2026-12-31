@@ -7,11 +7,11 @@ using namespace ui;
 // ---------------------------------------------------------------- Phone Link
 void appPhone() {
   In in; if (!phone::enabled()) phone::start(); phone::want(PHONE_WANT_GPS, true);
-  while (frame(in, phone::enabled() ? "Press: turn the link off    Top button: back" : "Press: turn the link on    Top button: back")) {
+  while (frame(in, phone::enabled() ? "Press: turn the link off" : "Press: turn the link on")) {
     if (in.click) { if (phone::enabled()) phone::stop(); else { phone::start(); phone::want(PHONE_WANT_GPS, true); } }
     if (!phone::enabled()) message("Phone link is off", "Turn it on to use your phone's GPS, compass and motion sensors inside Orbit.", DIM);
     else if (!phone::linked()) {
-      for (int i = 0; i < 4; i++) { float g = fmodf(t * .6f + i * .25f, 1); cv.drawCircle(62, 88, 14 + g * 46, mix(cur->col, BG, g)); } draw3d(cur->mesh, 62, 88, 30, sinf(t) * .5f, -.2f);
+      for (int i = 0; i < 4; i++) { float g = ripple(.5f, i, 4); cv.drawCircle(64, 90, 20 + g * 40, mix(cur->col, BG, g)); } draw3d(cur->mesh, 64, 90, 34, sway(.4f), .18f);
       text(130, 30, "Waiting for phone", TXT, F_B);
       static const char* st[] = {"Open Orbit Link on your", "phone and tap Connect.", "Tap Pair when it asks.", "Next time it connects", "by itself."};
       for (int i = 0; i < 5; i++) text(130, 54 + i * 17, st[i], i < 3 ? mix(cur->col, 0xFFFFFFu, .5f) : DIM, F_M);
@@ -20,10 +20,9 @@ void appPhone() {
       if (phone::fresh()) { snprintf(v[0], 24, "%.4f, %.4f", g.lat, g.lon); snprintf(v[1], 24, g.acc >= 0 ? "%.0f m" : "unknown", g.acc); } else { strcpy(v[0], "searching"); strcpy(v[1], "-"); }
       float k = hw::cfg.mph ? .621371f : 1; snprintf(v[2], 24, "%.0f %s", g.kmh > 0 ? g.kmh * k : 0, hw::cfg.mph ? "mph" : "km/h"); snprintf(v[3], 24, f.heading >= 0 ? "%.0f deg" : "-", f.heading); snprintf(v[4], 24, "%.1f m", f.climb); snprintf(v[5], 24, f.battery >= 0 ? "%d%%" : "-", f.battery);
       cv.fillCircle(18, 34, 5, GOOD); text(30, 27, "Phone connected", GOOD, F_B);
-      for (int i = 0; i < 6; i++) { int x = 8 + (i & 1) * 154, y = 48 + (i / 2) * 31; panel(x, y, 150, 28, PANEL); text(x + 8, y + 3, n[i], DIM, F_S); text(x + 8, y + 13, v[i], TXT, F_M); }
-      text(160, 143, "Stays connected while you use other programs.", mix(cur->col, 0xFFFFFFu, .4f), F_S, lgfx::top_center);
+      for (int i = 0; i < 6; i++) { int x = 8 + (i & 1) * 154, y = 48 + (i / 2) * 36; panel(x, y, 150, 33, PANEL); text(x + 8, y + 4, n[i], DIM, F_S); text(x + 8, y + 16, v[i], TXT, F_M); }
     }
-    for (int i = 0; i < LEDS; i++) hw::led(i, !phone::enabled() ? 0 : phone::linked() ? mix(0, GOOD, .35f) : mix(0, cur->col, powf(.5f + .5f * sinf(t * 4 - i * .785f), 3))); hw::ledShow(); present();
+    if (phone::enabled() && !phone::linked()) glow(cur->col, 0, 1, 4); else { hw::ledFill(phone::enabled() ? mix(0, GOOD, .35f) : 0); hw::ledShow(); } present();
   }
   phone::want(PHONE_WANT_GPS, false);
 }
@@ -60,7 +59,7 @@ void appMotion() {
     if (page == 0) {
       Mesh r; r.f = ph.f; for (Face& q : r.f) { for (auto& p : q.p) { V3 v = toView(spin(qs, {p[0] / 4096.f, p[1] / 4096.f, p[2] / 4096.f}), yaw); p[0] = v.x * 4096; p[1] = v.y * 4096; p[2] = v.z * 4096; } V3 v = toView(spin(qs, {q.n[0] / 16384.f, q.n[1] / 16384.f, q.n[2] / 16384.f}), yaw); q.n[0] = v.x * 16383; q.n[1] = v.y * 16383; q.n[2] = v.z * 16383; }
       cv.drawEllipse(108, 98, 82, 34, LINE); cv.drawEllipse(108, 98, 60, 25, LINE); draw3d(r, 108, 92, 44, 0, .55f);
-      static const char* ax[] = {"Pitch", "Roll", "Twist"}; for (int i = 0; i < 3; i++) { int y = 34 + i * 36; textf(212, y, DIM, F_M, lgfx::top_left, "%s", ax[i]); textf(312, y, TXT, F_M, lgfx::top_right, "%.0f", m.g[i]); float v = constrain(m.g[i] / 400, -1.f, 1.f); cv.fillRoundRect(212, y + 18, 100, 5, 2, LINE); cv.fillRect(v < 0 ? 262 + v * 50 : 262, y + 18, fabsf(v) * 50 + 1, 5, cur->col); } text(212, 143, "degrees/second", DIM, F_S);
+      static const char* ax[] = {"Pitch", "Roll", "Twist"}; for (int i = 0; i < 3; i++) { int y = 34 + i * 36; textf(212, y, DIM, F_M, lgfx::top_left, "%s", ax[i]); textf(312, y, TXT, F_M, lgfx::top_right, "%.0f", m.g[i]); float v = constrain(m.g[i] / 400, -1.f, 1.f); cv.fillRoundRect(212, y + 18, 100, 5, 2, LINE); cv.fillRect(v < 0 ? 262 + v * 50 : 262, y + 18, fabsf(v) * 50 + 1, 5, cur->col); } text(212, 140, "degrees/second", DIM, F_S);
     } else if (page == 1) {
       float ax = asinf(constrain(sm[0], -1.f, 1.f)) * RAD_TO_DEG, ay = asinf(constrain(sm[1], -1.f, 1.f)) * RAD_TO_DEG, tilt = sqrtf(ax * ax + ay * ay); Col c = tilt < 1 ? GOOD : tilt < 6 ? WARN : BAD;
       cv.fillCircle(96, 91, 60, PANEL); cv.drawCircle(96, 91, 60, c); cv.drawCircle(96, 91, 17, c); cv.drawFastHLine(36, 91, 120, LINE); cv.drawFastVLine(96, 31, 120, LINE);
@@ -74,9 +73,9 @@ void appMotion() {
       const int cx = 86, cy = 91; float h = f.heading >= 0 ? f.heading : 0; cv.fillCircle(cx, cy, 58, PANEL); cv.drawCircle(cx, cy, 58, cur->col);
       static const char* nm[] = {"N", "E", "S", "W"}; for (int i = 0; i < 24; i++) { float a = (i * 15 - h - 90) * DEG_TO_RAD; int r = i % 6 ? 52 : 48; cv.drawLine(cx + cosf(a) * 56, cy + sinf(a) * 56, cx + cosf(a) * r, cy + sinf(a) * r, DIM); if (i % 6 == 0) text(cx + cosf(a) * 38, cy + sinf(a) * 38 - 7, nm[i / 6], i ? TXT : BAD, F_B, lgfx::top_center); }
       cv.fillTriangle(cx - 5, 30, cx + 5, 30, cx, 40, WARN); textf(cx, cy - 7, TXT, F_M, lgfx::top_center, f.heading >= 0 ? "%.0f" : "-", h);
-      static const char* k[] = {"Climbed", "Air pressure", "Steps today"}; char v[3][20]; snprintf(v[0], 20, "%.1f m", f.climb); snprintf(v[1], 20, f.hpa > 0 ? "%.0f hPa" : "-", f.hpa); snprintf(v[2], 20, "%lu", (unsigned long)f.steps); for (int i = 0; i < 3; i++) { panel(164, 28 + i * 42, 148, 38, PANEL); text(174, 33 + i * 42, k[i], DIM, F_S); text(174, 45 + i * 42, v[i], TXT, F_B); }
+      static const char* k[] = {"Climbed", "Air pressure", "Steps today"}; char v[3][20]; snprintf(v[0], 20, "%.1f m", f.climb); snprintf(v[1], 20, f.hpa > 0 ? "%.0f hPa" : "-", f.hpa); snprintf(v[2], 20, "%lu", (unsigned long)f.steps); for (int i = 0; i < 3; i++) { panel(164, 28 + i * 41, 148, 38, PANEL); text(174, 33 + i * 41, k[i], DIM, F_S); text(174, 46 + i * 41, v[i], TXT, F_B); }
     }
-    for (int i = 0; i < 4; i++) cv.fillCircle(289 + i * 7, 27, 2, i == page ? cur->col : LINE); if (page == 0 || page == 3) hw::ledFill(mix(0, cur->col, .3f)); hw::ledShow(); present();
+    for (int i = 0; i < 4; i++) cv.fillCircle(150 + i * 7, 154, 2, i == page ? cur->col : LINE); if (page == 0 || page == 3) hw::ledFill(mix(0, cur->col, .3f)); hw::ledShow(); present();
   }
   phone::want(PHONE_WANT_MOTION, false);
 }

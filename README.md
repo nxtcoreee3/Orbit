@@ -1,26 +1,34 @@
 # Orbit
 T-Embed CC1101 Firmware for beginners
 
-![Every program in Orbit's 3D menu](previews/image-1798665166857.jpg)
+![The eight categories in Orbit's 3D menu](previews/image-1798665166857.jpg)
 
-Orbit turns the LilyGO T-Embed CC1101 Plus into a friendly toolbox with 19 programs, animated 3D icons and a plain-language card for each program that says what it does, how to use it and something to try first.
+Orbit turns the LilyGO T-Embed CC1101 Plus into a friendly toolbox with 25 programs in eight categories, animated 3D icons and a plain-language card for each program that says what it does, how to use it and something to try first.
 
 It starts from [Launcher](https://github.com/bmorcelli/Launcher), next to your other firmware, and does not replace it.
 
-> **Status: early.** Orbit runs on a T-Embed CC1101 Plus. The newest parts (My Library, Phone Link, Motion Lab, sleep) and the phone apps have so far been tested with simulated hardware only. Please open an issue if something does not work.
+> **Status: early.** Orbit runs on a T-Embed CC1101 Plus. The newest parts (My Library, Phone Link, Motion Lab, sleep), the grouped menu, static mode and the phone apps have so far been tested with simulated hardware only. Please open an issue if something does not work.
 
 ## What is in it
 
-| Area | Programs |
+| Category | Programs |
 |---|---|
-| Sub-GHz | Radio Waves (live spectrum), Live Listen (hear signals through the speaker), Signal Recorder |
-| WiFi and 2.4 GHz | WiFi Scout, WiFi Channels, 2.4 GHz Radar |
-| Bluetooth | Bluetooth Radar (find lost gadgets), Media Remote |
-| GPS and motion | Speedometer, GPS Explorer, Motion Lab, Phone Link |
-| Cards and remotes | NFC Reader, Infrared Remote, My Library (opens Flipper files from your SD card) |
-| Extras | Sound Lab with a tuner, Light Show, Device Check, Settings |
+| Radio | Radio Waves (live spectrum), Live Listen (hear signals through the speaker), Signal Recorder, Frequencies, Orbit Network (push-to-talk to other Orbits) |
+| NFC Cards | NFC Reader, NFC Emulate |
+| WiFi | WiFi Scout, WiFi Channels, 2.4 GHz Radar, Web Control |
+| Bluetooth | Bluetooth Radar (find lost gadgets), Tracker Finder, Media Remote |
+| Remotes | Infrared Remote, My Library (opens Flipper files from your SD card) |
+| Phone & GPS | Phone Link, Speedometer, GPS Explorer, Motion Lab |
+| Play | Plush the seal, Sound Lab with a tuner, Light Show |
+| System | Settings, Device Check |
 
-![Speedometer, GPS, Motion Lab and settings](previews/image-1798665202822.jpg)
+![Every program](previews/programs.jpg)
+
+![Some of the programs](previews/image-1798665202822.jpg)
+
+## Static mode
+
+If the menus feel slow, turn on **System > Settings > Static mode**. The 3D models hold still, slides and other effects are switched off, and the menu is only drawn again when something changes. Live readings, such as the radio spectrum, keep moving.
 
 ## Downloads
 
@@ -48,7 +56,7 @@ To update later, copy the new file over the old one and pick **Update Orbit** in
 | Turn the dial | Choose |
 | Press the dial | Open or confirm |
 | Hold the dial | Light ring off or on, on any screen |
-| Press the top button | Go back. In the menu: explain this program |
+| Press the top button | Go back. On the categories: explain the programs inside |
 | Hold the top button for about 2 seconds | Sleep |
 
 ## Use your phone's GPS and sensors
@@ -115,7 +123,7 @@ The messages between phone and T-Embed are defined in `Firmware/src/phonepkt.h`.
 
 ## Use it responsibly
 
-Use the recorder, remotes and card reader only with things you own or may use. Rules for listening and sending differ by country. Orbit sends only on common remote-control frequencies, only shows saved rolling codes (modern car keys and garage doors) without sending them, and does not copy cards.
+Use the recorder, remotes and card reader only with things you own or may use. Rules for listening and sending differ by country. Orbit sends only on common remote-control frequencies, only shows saved rolling codes (modern car keys and garage doors) without sending them, and does not copy the data on cards. NFC Emulate only shows a reader a card's ID.
 
 ## Credits and licence
 

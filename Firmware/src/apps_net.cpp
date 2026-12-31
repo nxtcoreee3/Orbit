@@ -33,7 +33,7 @@ static bool collect() {
 static void finderView(const char* name, int rssi, uint32_t seen) {
   static float s = 0; float q = near01(rssi); if (millis() - seen > 6000) q = 0;
   s += (q - s) * ease(.12f); Col c = mix(0x3DA9FCu, 0xFF5D5Du, s);
-  for (int i = 4; i >= 0; i--) { float g = fmodf(t * (.3f + s) + i * .2f, 1); cv.drawCircle(84, 88, 16 + g * 48, mix(c, BG, g)); }
+  for (int i = 4; i >= 0; i--) { float g = ripple(.3f + s, i, 5); cv.drawCircle(84, 88, 16 + g * 48, mix(c, BG, g)); }
   cv.fillCircle(84, 88, 14 + s * 26, c); textf(84, 81, BG, F_B, lgfx::top_center, "%d%%", (int)(s * 100));
   clipText(168, 40, 144, name, TXT, F_B);
   text(168, 66, seen && millis() - seen < 6000 ? nearWord(rssi) : "searching...", c, F_L);
@@ -57,7 +57,7 @@ void appWifi() {
     if (nets.empty()) { spinner(160, 80, cur->col); text(160, 104, "Looking for networks...", DIM, F_M, lgfx::top_center); present(); continue; }
     if (view == 0) {
       sel = constrain(sel + in.turn, 0, (int)nets.size() - 1);
-      scroll += (constrain(sel - 2, 0, std::max(0, (int)nets.size() - 5)) * 26 - scroll) * ease(.3f);
+      scroll += (constrain(sel - 2, 0, std::max(0, (int)nets.size() - 5)) * 26 - scroll) * glide(.3f);
       cv.setClipRect(0, 24, W, 132);
       for (int i = 0; i < (int)nets.size(); i++) {
         int y = 26 + i * 26 - scroll; if (y < 0 || y > 158) continue; const Net& n = nets[i]; bool on = i == sel;
@@ -73,10 +73,10 @@ void appWifi() {
       auto it = me(); if (it == nets.end()) { view = 0; continue; }
       if (view == 1) {
         clipText(12, 28, 296, it->ssid, TXT, F_BB);
-        panel(8, 54, 304, 30, PANEL); cv.fillCircle(24, 69, 5, authCol(it->auth)); text(38, 62, authTip(it->auth), TXT, F_M);
-        textf(12, 92, DIM, F_M, lgfx::top_left, "Lock: %s     Channel: %d", authName(it->auth), it->ch);
-        textf(12, 109, DIM, F_M, lgfx::top_left, "Signal: %d dBm, %s", it->rssi, nearWord(it->rssi)); bar(12, 128, 296, 6, near01(it->rssi), cur->col);
-        textf(12, 141, DIM, F_S, lgfx::top_left, "Router address %02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+        panel(8, 54, 304, 30, PANEL); cv.fillCircle(24, 69, 5, authCol(it->auth)); clipText(38, 62, 268, authTip(it->auth), TXT, F_M);
+        textf(12, 92, DIM, F_M, lgfx::top_left, "%s, channel %d", authName(it->auth), it->ch);
+        textf(12, 109, DIM, F_M, lgfx::top_left, "Signal %s, %d dBm", nearWord(it->rssi), it->rssi); bar(12, 128, 296, 6, near01(it->rssi), cur->col);
+        textf(12, 141, DIM, F_S, lgfx::top_left, "Router %02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
         if (in.click) { view = 2; esp_wifi_scan_stop(); WiFi.scanDelete(); WiFi.scanNetworks(true, true, false, 90, it->ch, nullptr, mac); }
       } else finderView(it->ssid.c_str(), it->rssi, it->seen);
     }
@@ -143,7 +143,7 @@ void appBle() {
     if (find) { auto it = std::find_if(l.begin(), l.end(), [&](const Dev& d) { return d.id == id; }); if (it != l.end()) finderView(label(*it).c_str(), it->rssi, it->seen); else { find = false; } present(); continue; }
     sel = l.empty() ? 0 : constrain(sel + in.turn, 0, (int)l.size() - 1);
     // tilted 3D radar disc
-    const int cx = 92, cy = 96; float sw = t * 1.8f;
+    const int cx = 92, cy = 96; float sw = anim(t * 1.8f, -.9f);
     for (int r = 1; r <= 3; r++) cv.drawEllipse(cx, cy, r * 27, r * 15, mix(BG, cur->col, .4f));
     for (int i = 0; i < 14; i++) { float a = sw - i * .05f; cv.drawLine(cx, cy, cx + cosf(a) * 81, cy + sinf(a) * 45, mix(cur->col, BG, i / 14.f)); }
     for (size_t i = 0; i < l.size(); i++) {
@@ -151,10 +151,10 @@ void appBle() {
       float ago = fmodf(sw - l[i].ang, 6.2832f) / 6.2832f; bool on = (int)i == sel; Col c = on ? WARN : mix(0xFFFFFFu, cur->col, ago);
       int h = on ? 20 : 10; cv.drawFastVLine(x, y - h, h, mix(BG, c, .6f)); cv.fillCircle(x, y - h, on ? 4 : 2, c);
     }
-    textf(12, 27, DIM, F_M, lgfx::top_left, "%d devices", (int)l.size());
+    textf(12, 27, DIM, F_M, lgfx::top_left, "%d nearby", (int)l.size());
     if (l.empty()) text(188, 80, "Listening...", DIM, F_M);
     int top = constrain(sel - 2, 0, std::max(0, (int)l.size() - 5));
-    for (int i = 0; i < 5 && top + i < (int)l.size(); i++) { const Dev& d = l[top + i]; bool on = top + i == sel; panel(184, 27 + i * 26, 130, 24, on ? cur->col : PANEL); clipText(190, 28 + i * 26, 120, label(d), on ? BG : TXT, F_S); textf(190, 40 + i * 26, on ? BG : DIM, F_S, lgfx::top_left, "%s", nearWord(d.rssi)); }
+    for (int i = 0; i < 5 && top + i < (int)l.size(); i++) { const Dev& d = l[top + i]; bool on = top + i == sel; panel(184, 27 + i * 26, 130, 24, on ? cur->col : PANEL); clipText(192, 29 + i * 26, 116, label(d), on ? BG : TXT, F_S); textf(192, 40 + i * 26, on ? BG : DIM, F_S, lgfx::top_left, "%s", nearWord(d.rssi)); }
     if (in.click && !l.empty()) { find = true; id = l[sel].id; }
     int q = (int)(sw / .785f) % 8; for (int i = 0; i < LEDS; i++) hw::led(i, mix(0, cur->col, i == q ? 1 : i == (q + 7) % 8 ? .3f : 0)); hw::ledShow();
     present();
@@ -165,14 +165,14 @@ void appBle() {
 // ---------------------------------------------------------------- Media Remote (Bluetooth)
 void appRemote() {
   phone::start(true); auto key = [](uint16_t k) { phone::mediaKey(k); };
-  static const struct { const char* n; uint16_t k; } act[] = {{"Volume", 0}, {"Track", 0}, {"Bright", 0}}; int mode = 0; float spin = 0, goal = 0, pop = 0; uint32_t clickAt = 0; In in;
-  for (bool linked;;) { linked = phone::mediaReady(); if (!frame(in, linked ? "Turn: adjust  Press: play/pause  Double press: next mode" : "Top button: back")) break;
+  static const struct { const char* n; uint16_t k; } act[] = {{"Volume", 0}, {"Track", 0}, {"Brightness", 0}}; int mode = 0; float spin = 0, goal = 0, pop = 0; uint32_t clickAt = 0; In in;
+  for (bool linked;;) { linked = phone::mediaReady(); if (!frame(in, linked ? "Turn: adjust    Press: play    Press twice: mode" : "Top button: back")) break;
     if (!linked) { spinner(160, 52, cur->col); message("Waiting for your phone or computer", "Open its Bluetooth settings and choose \"Orbit\".", cur->col); present(); continue; }
     if (in.turn) { static const uint16_t up[] = {0xE9, 0xB5, 0x6F}, dn[] = {0xEA, 0xB6, 0x70}; int n = mode == 1 ? 1 : min(abs(in.turn), 6); for (int i = 0; i < n; i++) key(in.turn > 0 ? up[mode] : dn[mode]); goal += in.turn * .4f; }
     if (in.click) { if (clickAt && millis() - clickAt < 350) { mode = (mode + 1) % 3; clickAt = 0; } else clickAt = millis(); }
     if (clickAt && millis() - clickAt > 350) { clickAt = 0; key(0xCD); pop = 1; }
     spin += (goal - spin) * ease(.2f); pop *= fade(.9f);
-    draw3d(cur->mesh, 92, 92, 42 + pop * 8, spin, -.35f);
+    draw3d(cur->mesh, 92, 90, 46 + anim(pop * 6), 0, .22f, anim(spin));
     for (int i = 0; i < 3; i++) { panel(186, 34 + i * 38, 122, 32, i == mode ? cur->col : PANEL); text(247, 43 + i * 38, act[i].n, i == mode ? BG : TXT, F_B, lgfx::top_center); }
     for (int i = 0; i < LEDS; i++) hw::led(i, mix(0, cur->col, powf(.5f + .5f * cosf(spin * 2 - i * .785f), 4) + pop)); hw::ledShow();
     present();

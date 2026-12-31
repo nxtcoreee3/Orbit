@@ -9,7 +9,9 @@ struct Mesh {
   void quad(V3 a, V3 b, V3 c, V3 d, V3 from, Col col);
   void box(float cx, float cy, float cz, float sx, float sy, float sz, Col c, float rotZ = 0);
   void cyl(V3 a, V3 b, float ra, float rb, int n, Col c, Col cap);
-  void ball(V3 c, float r, int nu, int nv, Col a, Col b);
+  void blob(V3 c, V3 r, int nu, int nv, Col top, Col bot, float rz = 0, float ry = 0);
+  void ball(V3 c, float r, int nu, int nv, Col top, Col bot);
+  void rbox(float cx, float cy, float cz, float sx, float sy, float sz, float r, Col c, float rotZ = 0, float bevel = .05f);
   void torus(V3 c, float R, float r, int n, int m, Col a, Col b, float from = 0, float to = 6.2832f, bool flat = false);
 };
 struct App {
@@ -22,6 +24,16 @@ struct App {
 };
 extern App apps[];
 extern const int appCount;
+// The menu shows categories first. Each one lists its programs by their run function, so the order of apps[] can stay as it is.
+struct Group {
+  const char *name, *tag;
+  Col col;
+  void (*icon)(Mesh&);
+  void (*run[6])();
+  Mesh mesh;
+};
+extern Group groups[];
+extern const int groupCount;
 
 namespace ui {
 extern const Col BG, PANEL, LINE, TXT, DIM, GOOD, WARN, BAD;
@@ -31,9 +43,16 @@ extern float dt;   // length of the last frame, so motion runs at the same speed
 extern float fps;
 float ease(float k);   // share of the way to a target this frame (k = share per 1/50 s)
 float fade(float k);   // the matching multiplier for something that dies away
+// Decoration goes through these, so static mode (Settings) can hold it still. Live data should not use them.
+inline float anim(float live, float rest = 0) { return hw::cfg.still ? rest : live; }
+inline float glide(float k) { return hw::cfg.still ? 1 : ease(k); }  // like ease(), for lists and cards that slide
+float sway(float amount = .6f);                // yaw for a model that gently looks left and right
+float ripple(float speed, int i, int n);       // 0..1: how far ring i of n has travelled outward
+void glow(Col c, float lo, float hi, float speed);  // a soft wave around the light ring
 void draw3d(const Mesh& m, float cx, float cy, float size, float yaw, float pitch, float roll = 0, float light = 1);
 void backdrop(Col accent, float drift);
-bool frame(In& in, const char* hint);   // false when the user leaves the program
+bool frame(In& in, const char* hint);   // false when the user leaves the program. Hint: "Turn: choose    Press: open"
+void hintLine(const char* hint, int y = 159);
 void present();
 void text(int x, int y, const char* s, Col c, const lgfx::IFont* f, lgfx::textdatum_t d = lgfx::top_left);
 void textf(int x, int y, Col c, const lgfx::IFont* f, lgfx::textdatum_t d, const char* fmt, ...);
@@ -41,7 +60,8 @@ void clipText(int x, int y, int w, const String& s, Col c, const lgfx::IFont* f)
 void bar(int x, int y, int w, int h, float v, Col c);
 void panel(int x, int y, int w, int h, Col c);
 void message(const char* title, const char* body, Col c);  // centred notice inside a frame
-void card(App& a, bool canStart, bool& start);
+App* find(void (*run)());  // the program behind a run function
+bool card(App& a, const char* press, const char* corner = nullptr);  // description card; true = dial pressed
 void launch(App& a);
 void home();
 void splash();

@@ -54,7 +54,7 @@ const char* nearWord(int r) { return r > -45 ? "right here" : r > -60 ? "very cl
 void finder(const String& name, int rssi, uint32_t seen) {
   static float s = 0; float q = near01(rssi); if (millis() - seen > 6000) q = 0;
   s += (q - s) * ease(.12f); Col c = mix(0x3DA9FCu, 0xFF5D5Du, s);
-  for (int i = 4; i >= 0; i--) { float g = fmodf(t * (.3f + s) + i * .2f, 1); cv.drawCircle(84, 90, 16 + g * 48, mix(c, BG, g)); }
+  for (int i = 4; i >= 0; i--) { float g = ripple(.3f + s, i, 5); cv.drawCircle(84, 90, 16 + g * 48, mix(c, BG, g)); }
   cv.fillCircle(84, 90, 14 + s * 26, c); textf(84, 83, BG, F_B, lgfx::top_center, "%d%%", (int)(s * 100));
   clipText(168, 40, 144, name, TXT, F_B);
   text(168, 66, seen && millis() - seen < 6000 ? nearWord(rssi) : "searching...", c, F_L);
@@ -74,7 +74,7 @@ void appTrackers() {
   sc->start(0, nullptr, false);
   int sel = 0; bool find = false; uint64_t id = 0; In in;
   for (;;) {
-    if (!frame(in, find ? "Top button: back to the list" : "Turn: choose    Press: find it    Top button: back")) { if (find && hw::remoteLaunch < 0) { find = false; continue; } break; }
+    if (!frame(in, find ? "Top button: back to the list" : "Turn: choose    Press: find it")) { if (find && hw::remoteLaunch < 0) { find = false; continue; } break; }
     xSemaphoreTake(trkMx, portMAX_DELAY);
     uint32_t now = millis();
     trks.erase(std::remove_if(trks.begin(), trks.end(), [&](const Trk& x) { return now - x.seen > 25000 && !(find && x.id == id); }), trks.end());
@@ -89,15 +89,13 @@ void appTrackers() {
     sel = l.empty() ? 0 : constrain(sel + in.turn, 0, (int)l.size() - 1);
     if (l.empty()) { spinner(160, 74, cur->col); text(160, 98, "Looking for trackers nearby...", DIM, F_M, lgfx::top_center); text(160, 120, "None is not a guarantee: some stay silent.", DIM, F_S, lgfx::top_center); }
     else {
-      textf(12, 26, DIM, F_S, lgfx::top_left, "%d tracker%s nearby", (int)l.size(), l.size() == 1 ? "" : "s");
-      int top = constrain(sel - 2, 0, std::max(0, (int)l.size() - 4));
+            int top = constrain(sel - 1, 0, std::max(0, (int)l.size() - 4));
       for (int i = 0; i < 4 && top + i < (int)l.size(); i++) {
-        const Trk& d = l[top + i]; bool on = top + i == sel; int y = 40 + i * 28; panel(8, y, 304, 26, on ? cur->col : PANEL);
-        clipText(16, y + 2, 180, label(d), on ? BG : TXT, F_B);
-        uint32_t mins = (now - d.first) / 60000;
-        textf(16, y + 14, on ? BG : DIM, F_S, lgfx::top_left, "%s  -  seen %lu min", nearWord(d.rssi), (unsigned long)mins);
-        if (mins >= 3) text(304, y + 2, "following?", on ? BG : WARN, F_S, lgfx::top_right);
-        for (int b = 0; b < 4; b++) cv.fillRect(286 + b * 5, y + 18 - b * 3, 4, 2 + b * 3, near01(d.rssi) * 4 > b ? (on ? BG : cur->col) : LINE);
+        const Trk& d = l[top + i]; bool on = top + i == sel; int y = 27 + i * 33; uint32_t mins = (now - d.first) / 60000; panel(8, y, 304, 30, on ? cur->col : PANEL);
+        clipText(18, y + 2, 170, label(d), on ? BG : TXT, F_M);
+        if (mins) textf(18, y + 17, on ? BG : DIM, F_S, lgfx::top_left, "%s, seen for %lu min", nearWord(d.rssi), (unsigned long)mins); else text(18, y + 17, nearWord(d.rssi), on ? BG : DIM, F_S);
+        if (mins >= 3) text(272, y + 9, "following?", on ? BG : WARN, F_S, lgfx::top_right);
+        for (int b = 0; b < 4; b++) cv.fillRect(282 + b * 5, y + 19 - b * 4, 4, 4 + b * 4, near01(d.rssi) * 4 > b ? (on ? BG : cur->col) : (on ? mix(cur->col, BG, .3f) : LINE));
       }
     }
     if (in.click && !l.empty()) { find = true; id = l[sel].id; }

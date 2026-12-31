@@ -64,8 +64,7 @@ float freqEditor(float mhz) {
     textf(160, 36, TXT, F_B, lgfx::top_center, "Set frequency");
     textf(160, 72, GOOD, F_BB, lgfx::top_center, "%.2f MHz", mhz);
     bool ok = cc::legal(mhz);
-    textf(160, 114, ok ? GOOD : BAD, F_M, lgfx::top_center, "%s", ok ? "the radio can tune this" : "out of the radio's range");
-    text(160, 140, "Turn to tune, press to save", DIM, F_S, lgfx::top_center);
+    textf(160, 112, ok ? GOOD : BAD, F_M, lgfx::top_center, "%s", ok ? "The radio can tune this" : "Out of the radio's range");
     present();
   }
   return mhz;
@@ -75,11 +74,10 @@ void listen(float mhz) {
   cc::setMode(RF_OOK); cc::rx(mhz); float lvl = -110; In in;
   while (frame(in, "Top button: back")) {
     int r = cc::rssi(); lvl += (r - lvl) * (r > lvl ? .6f : .1f);
-    textf(160, 34, TXT, F_BB, lgfx::top_center, "%.2f MHz", mhz);
+    textf(160, 44, TXT, F_BB, lgfx::top_center, "%.2f MHz", mhz);
     float f = constrain((lvl + 110) / 80.f, 0.f, 1.f);
     bar(40, 82, 240, 16, f, mix(GOOD, BAD, f));
     textf(160, 106, DIM, F_M, lgfx::top_center, "%d dBm", (int)lvl);
-    text(160, 134, "Listening on this frequency", DIM, F_S, lgfx::top_center);
     present();
   }
   cc::idle();
@@ -106,17 +104,13 @@ void appFreqs() {
       }
       continue;
     }
-    textf(160, 18, TXT, F_B, lgfx::top_center, "Frequencies");
     int total2 = freqs::count() + 1, top = constrain(sel - 2, 0, std::max(0, total2 - 5));
     for (int i = top; i < total2 && i < top + 5; i++) {
-      int y = 48 + (i - top) * 26; bool s = (i == sel);
-      if (s) cv.fillRoundRect(18, y - 3, 284, 24, 5, PANEL);
-      if (i == freqs::count()) text(28, y, "+  Add a frequency", s ? GOOD : DIM, F_M);
-      else {
-        freqs::Entry e = freqs::get(i);
-        text(28, y, e.name, s ? TXT : DIM, F_M);
-        textf(294, y, i == freqs::active() ? GOOD : DIM, F_M, lgfx::top_right, "%.2f%s", e.mhz, i == freqs::active() ? "*" : "");
-      }
+      int y = 27 + (i - top) * 26; bool on = i == sel; panel(8, y, 304, 24, on ? cur->col : PANEL);
+      if (i == freqs::count()) { text(32, y + 5, "Add a frequency", on ? BG : DIM, F_M); cv.fillRect(15, y + 11, 9, 2, on ? BG : DIM); cv.fillRect(19, y + 7, 2, 9, on ? BG : DIM); continue; }
+      freqs::Entry e = freqs::get(i);
+      if (i == freqs::active()) cv.fillCircle(19, y + 11, 4, on ? BG : GOOD);  // the channel in use
+      text(32, y + 5, e.name, on ? BG : TXT, F_M); textf(302, y + 5, on ? BG : DIM, F_M, lgfx::top_right, "%.2f", e.mhz);
     }
     present();
   }

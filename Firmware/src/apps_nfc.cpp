@@ -89,13 +89,13 @@ void appNfc() {
   In in; nfc::Tag g; bool on = nfc::open(), have = false; float pop = 0;
   for (;;) {
     int s = on ? nfc::state() : nfc::STARTING;
-    if (!frame(in, have ? "Press: save or scan another    Top button: back" : s == nfc::MISSING ? "Press: try again    Top button: back" : s == nfc::READY ? "Hold a card or tag against the back" : "Top button: back")) break;
+    if (!frame(in, have ? "Press: save or scan another" : s == nfc::MISSING ? "Press: try again" : s == nfc::READY ? "Hold a card or tag against the back" : "Top button: back")) break;
     if (!on) on = nfc::open();
     if (s == nfc::MISSING) { message("NFC reader not answering", "The PN532 chip did not reply. Press to try again. If that does not help, switch the T-Embed off and on.", BAD); if (in.click) on = nfc::open(); present(); continue; }
     if (s != nfc::READY) { spinner(160, 76, cur->col); text(160, 104, "Waking the reader...", DIM, F_M, lgfx::top_center); present(); continue; }
     if (!have && nfc::found(g)) { have = true; pop = 0; hw::tick(1760, 60); plush::reward(8); }
     if (have) {
-      pop += (1 - pop) * ease(.15f); draw3d(cur->mesh, 58, 88, 36 * pop, t, -.3f);
+      pop += (1 - pop) * ease(.15f); draw3d(cur->mesh, 58, 88, 40 * anim(pop, 1), sway(), .2f);
       text(116, 30, g.kind.c_str(), TXT, F_B); panel(112, 52, 200, 24, PANEL); clipText(120, 58, 186, "ID " + g.id, cur->col, F_M); if (g.info.length()) clipText(116, 84, 196, g.info, TXT, F_M);
       cv.setFont(F_S); cv.setTextColor(DIM); cv.setTextDatum(lgfx::top_left); int y = 106; for (int i = 0, a = 0; i <= (int)g.tip.length(); i++) if (i == (int)g.tip.length() || g.tip[i] == '\n') { cv.drawString(g.tip.substring(a, i).c_str(), 116, y); y += 13; a = i + 1; }
       hw::ledFill(mix(0, GOOD, .5f + .5f * sinf(t * 4))); hw::ledShow();
@@ -115,8 +115,8 @@ void appNfc() {
       }
       present(); continue;
     }
-    for (int i = 0; i < 4; i++) { float k = fmodf(t * .7f + i * .25f, 1); cv.drawEllipse(160, 104, 20 + k * 100, 8 + k * 34, mix(cur->col, BG, k)); }
-    draw3d(cur->mesh, 160, 74 + sinf(t * 2.5f) * 10, 36, sinf(t) * .6f, -.5f); int q = (int)(t * 7) % 8; for (int i = 0; i < LEDS; i++) hw::led(i, i == q ? cur->col : 0); hw::ledShow(); present();
+    for (int i = 0; i < 4; i++) { float k = ripple(.6f, i, 4); cv.drawEllipse(160, 112, 30 + k * 100, 10 + k * 28, mix(cur->col, BG, k)); }
+    draw3d(cur->mesh, 160, 78 + anim(sinf(t * 2.5f) * 6), 42, sway(.4f), .35f); int q = (int)(t * 7) % 8; for (int i = 0; i < LEDS; i++) hw::led(i, i == q ? cur->col : 0); hw::ledShow(); present();
   }
   nfc::close();
 }
