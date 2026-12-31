@@ -1,0 +1,29 @@
+:root { color-scheme: dark; --bg: #080a14; --card: #141a2b; --line: #26304a; --text: #f2f5ff; --dim: #a3adc8; --blue: #7da2ff; --gold: #ffc145; --green: #4ade80; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1.0625rem/1.5 system-ui, -apple-system, Roboto, sans-serif; }
+main { max-width: 32rem; margin: 0 auto; padding: max(1rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(3rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left)); }
+#planet { display: block; width: 100%; height: 13rem; }
+h1 { font-size: 1.75rem; line-height: 1.2; text-align: center; margin: 0 0 .5rem; text-wrap: balance; }
+#detail { color: var(--dim); text-align: center; margin: 0 auto 1.5rem; max-width: 26rem; text-wrap: pretty; }
+button, a.cta { width: 100%; min-height: 3.375rem; border: 0; border-radius: 1rem; font: inherit; font-weight: 600; background: var(--blue); color: #0a1024; cursor: pointer; }
+a.cta { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+button.quiet { background: var(--card); color: var(--text); }
+button:active, a.cta:active, a.app:active { opacity: .75; } :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+#error { color: var(--gold); text-align: center; margin: .75rem 0 0; } #error:empty { display: none; }
+dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .75rem; margin: 1.5rem 0 0; }
+dl div { background: var(--card); border-radius: 1rem; padding: .8rem .95rem; min-width: 0; }
+dt { color: var(--dim); font-size: .875rem; } dd { margin: .15rem 0 0; font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+section { margin-top: 2.5rem; } h2 { font-size: 1.25rem; margin: 0 0 .5rem; }
+ol { padding-left: 1.3rem; margin: 0; } li { margin: .4rem 0; } p { margin: .5rem 0; }
+a { color: var(--blue); } a.app { display: flex; justify-content: space-between; gap: 1rem; align-items: center; background: var(--card); border-radius: 1rem; padding: 1rem; text-decoration: none; color: var(--text); font-weight: 600; margin-top: .75rem; }
+a.app small { display: block; color: var(--dim); font-size: .875rem; font-weight: 400; } a.app span { color: var(--blue); }
+summary { cursor: pointer; color: var(--blue); min-height: 2.75rem; display: flex; align-items: center; margin-top: .5rem; } summary::before { content: "+"; width: 1.3rem; } details[open] summary::before { content: "\2212"; } .small { color: var(--dim); font-size: .9375rem; } [hidden] { display: none !important; }
+#feed { margin: 1.5rem 0 0; background: var(--card); border-radius: 1rem; padding: 1rem; } #feed h2 { margin: 0; } #feed p { color: var(--dim); margin: .15rem 0 .9rem; }
+#view { display: grid; place-items: center; background: #000; border-radius: .6rem; overflow: hidden; margin: 0 0 .9rem; } #view canvas { display: block; width: 100%; aspect-ratio: 320 / 170; object-fit: contain; }
+#view:fullscreen { border-radius: 0; } #view:fullscreen canvas { height: 100%; }
+#feed button { background: var(--line); color: var(--text); } #feed .row { display: flex; gap: .75rem; } #feed .row button { flex: 1; min-width: 0; padding: 0 .5rem; }
+.choice { display: flex; gap: .85rem; background: var(--card); border: 2px solid transparent; border-radius: 1rem; padding: .95rem 1rem; margin-top: .75rem; cursor: pointer; } .choice:has(input:checked) { border-color: var(--blue); }
+.choice input, .sure input { width: 1.25rem; height: 1.25rem; margin: .15rem 0 0; flex: none; accent-color: var(--blue); } .choice b { display: block; font-weight: 600; } .choice small { display: block; color: var(--dim); font-size: .9375rem; }
+.sure { display: flex; gap: .85rem; margin: 1rem 0 0; color: var(--gold); cursor: pointer; } button:disabled { opacity: .45; cursor: default; } #act { margin-top: 1.25rem; }
+progress { width: 100%; height: .6rem; margin: 0; border: 0; border-radius: 1rem; overflow: hidden; background: var(--line); appearance: none; } progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-progress-value { background: var(--blue); border-radius: 1rem; } progress::-moz-progress-bar { background: var(--blue); }
+.top { margin: 0 0 2rem; } .left h1, .left #detail { text-align: left; margin-inline: 0; max-width: none; } input[type=file] { font: inherit; color: var(--dim); max-width: 100%; margin-top: .5rem; }
