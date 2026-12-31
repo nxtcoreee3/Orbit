@@ -1,0 +1,23 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>iPod Mode</title><style>
+*{box-sizing:border-box}body{margin:0;background:#080a14;color:#e8ecf8;font:17px/1.45 system-ui,sans-serif}main{max-width:520px;margin:0 auto;padding:24px 18px 48px}h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:28px 0 6px}p{margin:0 0 12px;color:#aab6d3}
+button,label.b{display:block;width:100%;min-height:50px;padding:12px;border:0;border-radius:12px;background:#ff6b9a;color:#080a14;font:600 17px system-ui,sans-serif;text-align:center;cursor:pointer}button.q{background:#1b2238;color:#e8ecf8}input[type=file]{position:absolute;opacity:0;width:1px;height:1px}input:focus-visible+label,button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+progress{width:100%;height:10px;margin-top:12px;accent-color:#ff6b9a}ul{list-style:none;margin:8px 0;padding:0}li button{background:none;color:#e8ecf8;text-align:left;font-weight:400;border-bottom:1px solid #232b45;border-radius:0;padding:10px 2px;overflow-wrap:anywhere}li button.on{color:#ff8fb3;font-weight:600}[hidden]{display:none}</style></head><body><main>
+<h1>iPod Mode</h1><p>Songs go straight to the SD card in your T-Embed.</p>
+<input type="file" id="f" accept=".mp3,.wav,audio/mpeg,audio/wav" multiple><label class="b" for="f">Add songs</label><progress id="g" max="1" value="0" hidden></progress><p id="s" role="status"></p>
+<p>Then press the dial on the T-Embed to play them there.</p>
+<h2>Songs</h2><ul id="u"></ul>
+<h2>Play on this phone instead</h2><p id="l">Your phone plays the songs, so AirPods or any headphones connected to it work. The dial on the T-Embed picks the song. Keep this page open.</p><button id="p" class="q">Start listening</button></main><script>
+const $=i=>document.getElementById(i),a=new Audio();let songs=[],on=false,cur=-1,ver=-1,busy=0,url='',want=null,ended=0;
+async function list(){songs=await(await fetch('/songs')).json();$('u').replaceChildren(...songs.map((n,i)=>{const l=document.createElement('li'),b=document.createElement('button');b.textContent=n.replace(/\.[^.]+$/,'');b.onclick=()=>{if(!on){$('l').textContent='Tap Start listening first to hear songs on this phone. For the speaker of the T-Embed, choose the song there.';$('l').scrollIntoView();return}fetch('/pick?i='+i,{method:'POST'})};l.append(b);return l}));if(!songs.length)$('u').textContent='No songs yet.'}
+function send(f){return new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open('POST','/up?n='+encodeURIComponent(f.name));x.upload.onprogress=e=>{$('g').value=e.loaded/e.total};x.onload=()=>x.status<300?ok():no(x.responseText);x.onerror=()=>no('The connection to the T-Embed broke.');x.send(f)})}
+$('f').onchange=async()=>{const l=[...$('f').files];let n=0,bad='';$('g').hidden=false;for(const f of l){$('s').textContent='Sending '+f.name;$('g').value=0;try{await send(f);n++}catch(e){bad=f.name+': '+e}}$('g').hidden=true;$('s').textContent=(n?n+(n>1?' songs added. ':' song added. '):'')+bad;$('f').value='';list()};
+const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+function start(){on=true;a.src=SILENT;a.play().catch(()=>{});$('p').textContent='Stop listening';ver=-1}
+$('p').onclick=()=>{if(on){on=false;a.pause();$('p').textContent='Start listening'}else start()};
+a.onended=()=>{if(url&&a.src===url)ended=1};
+async function load(i,v){busy=1;try{const r=await fetch('/song?i='+i);if(!r.ok)throw 0;const b=await r.blob();if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(b);a.src=url;cur=i;if(want&&on)await a.play()}catch{$('l').textContent='This song did not load. Turn the dial to try another one.'}busy=0}
+async function poll(){try{const e=ended;ended=0;const n=await(await fetch('/now?on='+(on?1:0)+'&t='+Math.floor(a.currentTime||0)+'&d='+Math.floor(isFinite(a.duration)?a.duration:0)+'&w='+busy+'&e='+e+'&v='+ver)).json();want=n.play;
+if(on&&!busy&&n.i>=0){if(n.v!==ver){ver=n.v;load(n.i)}else if(cur===n.i){if(want&&a.paused&&!a.ended)a.play().catch(()=>{$('l').textContent='Tap Stop listening and then Start listening, so your phone allows sound.'});if(!want&&!a.paused)a.pause()}}
+[...$('u').querySelectorAll('button')].forEach((b,i)=>b.classList.toggle('on',i===n.i));if(n.n!==songs.length&&!$('f').value)list()}catch{}setTimeout(poll,600)}
+list();poll();
+</script></body></html>

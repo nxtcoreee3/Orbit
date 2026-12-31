@@ -25,6 +25,7 @@ struct ContentView: View {
                     Text(detail).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
                 mainButton
+                if on { EarCard(ear: link.ear) }
                 if on { BetaCard(beta: link.beta, spotify: link.beta.spotify) { settings = true } }
                 if on { LiveCard(link: link, screen: link.screen) { watch = $0; link.watch($0) }; readings }
                 sharing
@@ -144,6 +145,16 @@ private struct LiveCard: View {
         case .live: "Drag around the ring to turn the dial. Hold Press to talk in Orbit Network."
         case .notShared: "Your T-Embed does not share its screen. Turn on Live screen in its Settings."
         case .old: "Your T-Embed needs a newer Orbit for this. If you just updated it, forget Orbit in your iPhone's Bluetooth settings and connect again."
+        }
+    }
+}
+/// There while Orbit sends its radio voices to this phone.
+private struct EarCard: View {
+    @ObservedObject var ear: Ear
+    var body: some View {
+        if let place = ear.place {
+            Row("Radio voices", "You hear what your T-Embed hears on \(place). To use your AirPods, connect them to this iPhone as always.")
+                .frame(maxWidth: .infinity, alignment: .leading).padding(16).background(card, in: RoundedRectangle(cornerRadius: 16))
         }
     }
 }

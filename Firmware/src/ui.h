@@ -29,7 +29,7 @@ struct Group {
   const char *name, *tag;
   Col col;
   void (*icon)(Mesh&);
-  void (*run[7])();
+  void (*run[8])();
   Mesh mesh;
 };
 extern Group groups[];

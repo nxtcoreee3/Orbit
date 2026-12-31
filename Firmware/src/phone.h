@@ -21,6 +21,10 @@ void mediaKey(uint16_t key);
 // Typing on the phone. While `kind` is not 0 the app shows a text field; `kind` says what for, see ui.h.
 void askText(uint8_t kind, uint8_t maxlen);
 int typed(char* to, int size);   // 0 nothing new, 1 the text so far, 2 the text is finished. Plain ASCII
+// The voices from the radio, for the phone and its earphones. want(HEAR, true) asks the app, it answers when it can.
+const uint8_t HEAR = 16;
+bool hears();
+void sound(const int16_t* s, int n);  // 8 kHz
 bool watched();                  // somebody is looking at the live screen
 void picture(const void* pixels, bool drawn);  // the UI offers its picture here; costs nothing while nobody is watching
 // Pictures from the other side: the phone's camera, or the screen of an Android phone or a computer.

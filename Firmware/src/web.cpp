@@ -19,7 +19,7 @@ void Request::head(int code, const char* type, uint32_t n) {
   char b[200]; snprintf(b, sizeof b, "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %lu\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", code, code < 300 ? "OK" : "Error", type, (unsigned long)n); c.write((const uint8_t*)b, strlen(b));
 }
 void Request::send(int code, const char* type, const String& body) { head(code, type, body.length()); c.write((const uint8_t*)body.c_str(), body.length()); }
-void Request::page(const char* html) { size_t n = strlen(html); head(200, "text/html; charset=utf-8", n); for (size_t i = 0; i < n; ) { size_t k = c.write((const uint8_t*)html + i, std::min<size_t>(n - i, 1400)); if (!k) break; i += k; } }
+void Request::page(const uint8_t* zip, size_t n) { head(200, "text/html; charset=utf-8\r\nContent-Encoding: gzip", n); for (size_t i = 0; i < n; ) { size_t k = c.write(zip + i, std::min<size_t>(n - i, 1400)); if (!k) break; i += k; } }
 void Request::file(const String& path, const char* type, uint32_t from, uint32_t most) {
   const int BUF = 8192; uint8_t* b = (uint8_t*)malloc(BUF); File f; uint32_t left = 0; bool ok = false;
   if (b) { hw::Bus bus; f = SD.open(path, FILE_READ); ok = f && !f.isDirectory() && from <= f.size(); if (ok) { left = std::min<uint32_t>(f.size() - from, most); if (from) f.seek(from); } }

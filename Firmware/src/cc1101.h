@@ -17,6 +17,13 @@ void dataRx(float mhz);
 void dataTx(float mhz);
 bool dataSend(const void* packet);  // 64 bytes. Waits until the one before has gone out
 void dataEnd();                     // waits for the last packet
+// Ordinary FM voice, see walkie.h. These take the wires themselves.
+void fmRx(float mhz);
+void fmTune(float mhz);             // while receiving
+float ones(int ms);                 // share of time the signal was above the tuned frequency
+void fmTx(float mhz);
+void fmPut(const int16_t* s, int n);  // 16 kHz
+void fmEnd();                       // waits until everything has gone out
 }
 // GDO0 sampled by the I2S peripheral as a 1.024 MHz one-bit stream: no CPU jitter.
 namespace sampler {

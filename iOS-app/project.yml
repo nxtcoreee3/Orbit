@@ -5,8 +5,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.3"
-    CURRENT_PROJECT_VERSION: "4"
+    MARKETING_VERSION: "1.4"
+    CURRENT_PROJECT_VERSION: "5"
     CODE_SIGN_STYLE: Automatic
 targets:
   OrbitLink:
@@ -27,7 +27,7 @@ targets:
         UILaunchScreen: { UIColorName: "" }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIUserInterfaceStyle: Dark
-        UIBackgroundModes: [bluetooth-central, location]
+        UIBackgroundModes: [bluetooth-central, location, audio]
         NSBluetoothAlwaysUsageDescription: Orbit Link uses Bluetooth to find your T-Embed and send it your phone's sensor data.
         NSLocationWhenInUseUsageDescription: Your position and speed are sent over Bluetooth to your own T-Embed, for the speedometer and GPS screens. They go nowhere else.
         NSCameraUsageDescription: Phone Camera shows what your camera sees on your own T-Embed, over Bluetooth, and takes the photos and videos you ask for.

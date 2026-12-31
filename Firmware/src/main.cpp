@@ -80,10 +80,10 @@ App apps[] = {
    "Your own list of radio frequencies, kept between reboots. Save the ones you use, give each a name, and pick one as the active channel. Orbit Network talks on the one you choose here.",
    "Turn to a saved frequency and press for Use/Listen, Rename or Delete. Use tunes the radio and shows the signal. Pick \"Add a frequency\" to set a new one: turn to tune, press to save, then type a name.",
    "Add 433.92 and name it \"Garage\", then choose it before opening Orbit Network.", iFreq, appFreqs},
-  {"Orbit Network", "Talk and write to other Orbits", 0x36D6C3,
-   "A walkie-talkie between Orbits, without WiFi or internet. Hold the dial and speak, or write a message. Every Orbit on the same frequency gets it, so nothing here is private. Both sides need Orbit 1.1 or newer. Experimental.",
-   "Turn to Talk and hold the dial while you speak. Write opens a keyboard, and with Phone Link on you can type on your phone. The frequency is at the top: press there for your next saved one.",
-   "Choose the same frequency on two Orbits and send \"Ping\". Sending rules, also for speech, differ by country and frequency, so check yours.", iNet, appOrbitNet},
+  {"Orbit Network", "Talk, write and send songs", 0x36D6C3,
+   "A walkie-talkie between Orbits, without WiFi or internet. Hold the dial and speak, write a message, or send a piece of a song. Every Orbit on the same frequency gets it, so nothing here is private. Both sides need Orbit 1.1 or newer. Experimental.",
+   "Turn to Talk and hold the dial while you speak. Write opens a keyboard, and with Phone Link on you can type on your phone. Song sends an MP3 or WAV from the SD card while you hold the dial. The frequency is at the top: press there for your next saved one.",
+   "Choose the same frequency on two Orbits and send \"Ping\". Sending rules, also for speech and music, differ by country and frequency, so check yours.", iNet, appOrbitNet},
   {"NFC Emulate", "Pretend to be a simple tag", 0x7C5CFF,
    "Experimental. Makes the NFC chip act like a tag so a phone or reader detects a card. Present a random UID, or a card you cloned and saved in NFC Reader. It is limited: the tag is seen, but it does not serve any stored data.",
    "Turn to choose the source: a random UID or one of your saved cloned cards. Press to re-arm, or for a new random UID. Hold a phone or reader against the back to see it react.",
@@ -148,6 +148,10 @@ App apps[] = {
    "Beta. You walk through your home once and Orbit draws a simple map of your rooms. Then it guesses in which one somebody moves, from tiny changes in the WiFi around you. It is often wrong and is not an alarm system. Use it only where everybody knows.",
    "Press for the options: add your rooms, then leave the T-Embed in one place and teach it each room by walking around in it.",
    "Start with two rooms that are far apart, then add more.", iHouse, appHouse},
+  {"Store Walkies", "Hear and talk to walkie-talkies", 0xFFC23D,
+   "Beta. Listens to ordinary FM walkie-talkies from the shop: PMR446 channels 1 to 16 and the eight PTS Channels at 444 MHz. It shows which ones are in use, and you can talk or send a song there. Voices sound rough, because this radio chip was made for data. Digital walkie-talkies cannot be heard.",
+   "Orbit goes through all channels and marks the active ones green. Press to open one, then hold the dial to talk. Choose Speaker or Phone for the sound: Phone plays it in the Orbit Link app, so also in your AirPods.",
+   "Switch off the privacy code on your walkie-talkie, or it stays silent when you talk. Orbit is not an approved walkie-talkie: check your local rules, and only talk to people who expect you.", iWalkies, appWalkies},
 };
 const int appCount = sizeof(apps) / sizeof(apps[0]);
 
@@ -162,7 +166,7 @@ Group groups[] = {
   {"Play", "Sound, tuner and light shows", 0x8FD4FF, iPlush, {appSound, appLight}},
   {"Tools", "Clock, counter and weather", 0xFF6B7F, gTools, {appStopwatch, appTimer, appAlarm, appCounter, appWeather}},
   {"System", "Settings and device check", 0xAAB6D3, iSet, {appSettings, appCheck}},
-  {"Beta Projects", "Experiments that may not work", 0xFF8FB3, gBeta, {appCamera, appMirror, appIpod, appSpotify, appCompass, appSense, appHouse}},  // stays last: only shown with Developer Options
+  {"Beta Projects", "Experiments that may not work", 0xFF8FB3, gBeta, {appCamera, appMirror, appIpod, appSpotify, appCompass, appSense, appHouse, appWalkies}},  // stays last: only shown with Developer Options
 };
 const int groupCount = sizeof(groups) / sizeof(groups[0]);
 

@@ -10,7 +10,7 @@ struct Request {
   String arg(const char* name) const;                              // from the query, decoded
   void head(int code, const char* type, uint32_t n);               // then the caller sends n bytes
   void send(int code, const char* type, const String& body);
-  void page(const char* html);
+  void page(const uint8_t* zip, size_t n);                         // a page from pages.h
   void file(const String& path, const char* type, uint32_t from = 0, uint32_t most = ~0u);  // from the SD card
   int body(uint8_t* to, int n);                                    // the next bytes of what follows, 0 at the end or when the sender is gone
 };

@@ -420,7 +420,7 @@ bool card(App& a, const char* press, const char* corner) {
 }
 // Pages through the cards of a whole category.
 static void guide(Group& g, int from) {
-  int n = 0; while (n < 7 && g.run[n]) n++;
+  int n = 0; while (n < 8 && g.run[n]) n++;
   for (int i = from; n; i = (i + 1) % n) { char c[12]; snprintf(c, sizeof c, "%d of %d", i + 1, n); App* a = find(g.run[i]); if (!a || !card(*a, n > 1 ? "next program" : "close", c) || n == 1) return; }
 }
 
@@ -546,10 +546,10 @@ void home() {
     else if (hw::cfg.aod && millis() - idleAt > 45000) { screensaver(); idleAt = millis(); last = ~0u; hw::flushInput(); continue; }
     if (hw::remoteLaunch >= 0) {  // from the USB console: open a program by its number
       App& want = apps[hw::remoteLaunch % appCount]; hw::remoteLaunch = -1;
-      for (int g = 0; g < groupCount; g++) for (int i = 0; i < 7; i++) if (groups[g].run[i] == want.run) { gsel = g; gpos = g; asel[g] = i; apos = i; inside = true; }
+      for (int g = 0; g < groupCount; g++) for (int i = 0; i < 8; i++) if (groups[g].run[i] == want.run) { gsel = g; gpos = g; asel[g] = i; apos = i; inside = true; }
       launch(want); return;
     }
-    Group& g = groups[gsel]; int n = 0; App* own[7]; while (n < 7 && g.run[n]) { own[n] = find(g.run[n]); n++; }
+    Group& g = groups[gsel]; int n = 0; App* own[8]; while (n < 8 && g.run[n]) { own[n] = find(g.run[n]); n++; }
     if (inside) {
       int& sel = asel[gsel]; sel = constrain(sel + in.turn, 0, n - 1); apos += (sel - apos) * glide(.22f);
       if (in.back) { inside = false; grow = .7f; }
@@ -564,7 +564,7 @@ void home() {
     grow = anim(grow + (1 - grow) * ease(.2f), 1);
     if (!needsDraw((statusKey() * 2 + inside) * 16 * 8 + gsel * 8 + asel[gsel], last)) continue;
     if (inside) {
-      Stop s[7]; for (int i = 0; i < n; i++) s[i] = {&own[i]->mesh, own[i]->col, own[i]->name, own[i]->tag};
+      Stop s[8]; for (int i = 0; i < n; i++) s[i] = {&own[i]->mesh, own[i]->col, own[i]->name, own[i]->tag};
       menuPicture(s, n, apos, false, grow, g.name, "Turn: choose    Press: open");
     } else menuPicture(top, groupCount, gpos, true, grow, nullptr, "Turn: choose    Press: open    Top button: guide");
     present();

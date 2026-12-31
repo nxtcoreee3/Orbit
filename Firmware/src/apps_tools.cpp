@@ -216,11 +216,11 @@ float cl = cloud(x / 480.f, y / 240.f); if (cl > .54f) c = mix(c, 0xFFFFFF, std:
 
 // ---------------------------------------------------------------- Settings
 void appSettings() {
-  enum { BRIGHT, VOLUME, RING, STILL, SAVER, SHARE, UNITS, CARDS, DEV, VERSION, CREDITS, LAUNCHER, SLEEP, N };
+  enum { BRIGHT, VOLUME, RING, STILL, SAVER, SHARE, SOUND, UNITS, CARDS, DEV, VERSION, CREDITS, LAUNCHER, SLEEP, N };
   static const struct { const char *name, *hint; } row[N] = {
     {"Screen brightness", "Turn: choose    Press: adjust"}, {"Speaker volume", "Turn: choose    Press: adjust"},
     {"Light ring", "Holding the dial does this anywhere"}, {"Static mode", "Holds models still for less lag"},
-    {"Screen saver", "Starts after 45 seconds in the menu"}, {"Live screen", "Lets your phone show this screen"}, {"Speed units", "Turn: choose    Press: switch"},
+    {"Screen saver", "Starts after 45 seconds in the menu"}, {"Live screen", "Lets your phone show this screen"}, {"Radio voices", "Heard here, or in the Orbit Link app"}, {"Speed units", "Turn: choose    Press: switch"},
     {"Show help cards again", "Explains each program once more"}, {"Developer Options", "Shows Beta Projects in the menu"},
     {"Orbit version", "New versions: nxtcoreee3.github.io/Orbit"}, {"Credits", "Turn: choose    Press: open"},
     {"Back to Launcher", "Turn: choose    Press: leave Orbit"}, {"Sleep", "The top button wakes it again"}};
@@ -236,6 +236,7 @@ void appSettings() {
         case STILL: c.still = !c.still; break;
         case SAVER: c.aod = !c.aod; break;
         case SHARE: c.share = !c.share; break;
+        case SOUND: c.viaPhone = !c.viaPhone; break;
         case UNITS: c.mph = !c.mph; break;
         case CARDS: c.seen = 0; c.onboarded = false; done = true; break;
         case DEV: c.dev = !c.dev; break;
@@ -247,7 +248,7 @@ void appSettings() {
       hw::save();
     }
     char val[N][12] = {}; snprintf(val[BRIGHT], 12, "%d%%", c.bright * 100 / 255); if (c.volume) snprintf(val[VOLUME], 12, "%d of 10", c.volume); else strcpy(val[VOLUME], "muted");
-    strcpy(val[UNITS], c.mph ? "mph" : "km/h"); if (done) strcpy(val[CARDS], "done"); strcpy(val[VERSION], ORBIT_VERSION);
+    strcpy(val[SOUND], c.viaPhone ? "phone" : "speaker"); strcpy(val[UNITS], c.mph ? "mph" : "km/h"); if (done) strcpy(val[CARDS], "done"); strcpy(val[VERSION], ORBIT_VERSION);
     scroll += (constrain(sel - 2, 0, N - 5) * 26 - scroll) * glide(.3f); cv.setClipRect(0, 23, W, 134);
     for (int i = 0; i < N; i++) {
       int y = 26 + i * 26 - scroll; if (y < 0 || y > 158) continue; bool on = i == sel; Col ink = on ? BG : DIM;

@@ -155,7 +155,7 @@ void save() {
   prefs.putUChar("bri", cfg.bright); prefs.putUChar("vol", cfg.volume);
   prefs.putBool("led", cfg.leds); prefs.putBool("mph", cfg.mph);
   prefs.putBool("onb", cfg.onboarded); prefs.putUInt("seen2", cfg.seen); prefs.putUInt("seen3", cfg.seen >> 32); prefs.putBool("dev", cfg.dev); prefs.putBool("phone", cfg.phone);
-  prefs.putUChar("lfx", cfg.lightFx); prefs.putUChar("lbri", cfg.lightBri); prefs.putFloat("lhue", cfg.lightHue); prefs.putBool("aod", cfg.aod); prefs.putBool("still", cfg.still); prefs.putBool("share", cfg.share);
+  prefs.putUChar("lfx", cfg.lightFx); prefs.putUChar("lbri", cfg.lightBri); prefs.putFloat("lhue", cfg.lightHue); prefs.putBool("aod", cfg.aod); prefs.putBool("still", cfg.still); prefs.putBool("share", cfg.share); prefs.putBool("viaPhone", cfg.viaPhone);
 }
 
 bool sdBegin() {
@@ -183,7 +183,7 @@ void begin() {
   cfg.leds = prefs.getBool("led", true); cfg.mph = prefs.getBool("mph", false);
   cfg.onboarded = prefs.getBool("onb", false); cfg.seen = prefs.getUInt("seen2", 0) | (uint64_t)prefs.getUInt("seen3", 0) << 32; cfg.dev = prefs.getBool("dev", false); if (!prefs.getBool("noPet", false)) { cfg.seen = (cfg.seen & 0x1FFFF) | cfg.seen >> 18 << 17; prefs.putBool("noPet", true); prefs.putUInt("seen2", cfg.seen); prefs.putUInt("seen3", cfg.seen >> 32); Preferences p; if (p.begin("plush", false)) { p.clear(); p.end(); } }  // the pet, number 17 in the list, is gone
   cfg.phone = prefs.getBool("phone", false);
-  cfg.lightFx = prefs.getUChar("lfx", 0); cfg.lightBri = prefs.getUChar("lbri", 10); cfg.lightHue = prefs.getFloat("lhue", .5f); cfg.aod = prefs.getBool("aod", true); cfg.still = prefs.getBool("still", false); cfg.share = prefs.getBool("share", true);
+  cfg.lightFx = prefs.getUChar("lfx", 0); cfg.lightBri = prefs.getUChar("lbri", 10); cfg.lightHue = prefs.getFloat("lhue", .5f); cfg.aod = prefs.getBool("aod", true); cfg.still = prefs.getBool("still", false); cfg.share = prefs.getBool("share", true); cfg.viaPhone = prefs.getBool("viaPhone", false);
 
   SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI);  // before the LCD: this resets the SPI block
   lcd.init();

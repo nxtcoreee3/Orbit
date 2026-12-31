@@ -16,18 +16,18 @@ struct Card : tune::Source {
   int read(void* to, int n) override { hw::Bus b; return f ? f.read((uint8_t*)to, n) : 0; }
   bool seek(uint32_t at) override { hw::Bus b; return f && f.seek(at); }
 };
-static TaskHandle_t task; static SemaphoreHandle_t lock; static String next; static std::atomic<bool> wanted{false}, stop{false}, held{false}, leave{false}; static volatile State state_; static volatile int secs; static volatile float part, loud;
+static TaskHandle_t task; static SemaphoreHandle_t lock; static String next; static float nextFrom; static int hz_; static void (*volatile tap_)(const int16_t*, int, int); static std::atomic<bool> wanted{false}, stop{false}, held{false}, leave{false}; static volatile State state_; static volatile int secs; static volatile float part, loud;
 static uint8_t* in; static int16_t* pcm; static mp3dec_t* dec; enum { IN = 16384 };
 
 static void out(int16_t* p, int n) {
   int64_t sum = 0; for (int i = 0; i < n; i++) sum += abs(p[i]); if (n) loud = loud * .8f + .2f * std::min(1.f, sum / (float)n / 6000);
   while (held && !stop && !leave) { loud = 0; vTaskDelay(pdMS_TO_TICKS(20)); }
-  if (!stop && !leave) hw::spkWrite(p, n, true);
+  if (stop || leave) return; if (auto f = tap_) f(p, n, hz_); hw::spkWrite(p, n, true);
 }
-static State one(const String& path) {
-  Card c(path); tune::Song s; if (!c.size || !tune::open(c, s) || !c.seek(s.from)) return BROKEN;
-  uint32_t at = s.from, ahead = 0; uint64_t played = 0; int rate = 0;
-  auto count = [&](int n, int hz) { if (hz != rate) { rate = hz; hw::spkRate(hz); played = (uint64_t)secs * hz; } played += n; secs = played / hz; part = (float)(at - ahead - s.from) / (s.to - s.from); };  // ahead: read from the card but not played yet
+static State one(const String& path, float from) {
+  Card c(path); tune::Song s; if (!c.size || !tune::open(c, s)) return BROKEN; uint32_t skip = from * (s.to - s.from); if (s.wav) skip -= skip % (s.bits / 8 * s.channels); if (!c.seek(s.from + skip)) return BROKEN;
+  uint32_t at = s.from + skip, ahead = 0; uint64_t played = 0; int rate = 0;
+  auto count = [&](int n, int hz) { if (hz != rate) { rate = hz_ = hz; hw::spkRate(hz); played = (uint64_t)secs * hz; } played += n; secs = played / hz; part = (float)(at - ahead - s.from) / (s.to - s.from); };  // ahead: read from the card but not played yet
   if (s.wav) {
     int step = s.bits / 8 * s.channels, want = 512 * step;
     while (at < s.to && !stop && !leave) { int n = c.read(in, std::min<uint32_t>(want, s.to - at)); if (n < step) break; at += n; int k = tune::mono(s, in, n, pcm); count(k, s.rate); out(pcm, k); }
@@ -47,8 +47,8 @@ static State one(const String& path) {
 static void run(void*) {
   while (!leave) {
     if (!wanted) { vTaskDelay(pdMS_TO_TICKS(10)); continue; }
-    xSemaphoreTake(lock, portMAX_DELAY); String p = next; wanted = false; stop = false; secs = 0; part = 0; state_ = PLAYING; xSemaphoreGive(lock);
-    State r = one(p); loud = 0; xSemaphoreTake(lock, portMAX_DELAY); if (!wanted) state_ = stop ? IDLE : r; xSemaphoreGive(lock);
+    xSemaphoreTake(lock, portMAX_DELAY); String p = next; float from = nextFrom; wanted = false; stop = false; secs = 0; part = 0; state_ = PLAYING; xSemaphoreGive(lock);
+    State r = one(p, from); loud = 0; xSemaphoreTake(lock, portMAX_DELAY); if (!wanted) state_ = stop ? IDLE : r; xSemaphoreGive(lock);
   }
   task = nullptr; vTaskDelete(nullptr);
 }
@@ -59,7 +59,8 @@ bool begin() {
   task = nullptr; end(); return false;
 }
 void end() { leave = true; for (int i = 0; i < 200 && task; i++) delay(5); hw::spkMusic(false); free(in); free(pcm); free(dec); in = nullptr; pcm = nullptr; dec = nullptr; state_ = IDLE; }
-void play(const String& path) { if (!task) return; xSemaphoreTake(lock, portMAX_DELAY); next = path; held = false; stop = true; wanted = true; state_ = PLAYING; secs = 0; part = 0; xSemaphoreGive(lock); }
+void tap(void (*to)(const int16_t*, int, int)) { tap_ = to; }
+void play(const String& path, float from) { if (!task) return; xSemaphoreTake(lock, portMAX_DELAY); next = path; nextFrom = from; held = false; stop = true; wanted = true; state_ = PLAYING; secs = 0; part = 0; xSemaphoreGive(lock); }
 void halt() { if (!task) return; xSemaphoreTake(lock, portMAX_DELAY); wanted = false; stop = true; state_ = IDLE; xSemaphoreGive(lock); }
 void pause(bool on) { held = on; }
 State state() { return state_; }

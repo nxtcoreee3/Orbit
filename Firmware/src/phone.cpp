@@ -1,4 +1,5 @@
 #include "phone.h"
+#include "radiopkt.h"
 #include "weather.h"  // for plain()
 #include "clk.h"
 #include "hw.h"
@@ -51,6 +52,17 @@ static void feed(void*) {
     std::swap(next, shown); if (!have) missed = true; ready = false;
   }
   heap_caps_free(next); heap_caps_free(shown); next = shown = nullptr; ready = false; feeding = false; vTaskDelete(nullptr);
+}
+// ---- voices from the radio: {0xA5, number, value low, value high, index, 240 samples of IMA ADPCM}, like speech between two Orbits. The app says {13, 1} when it can play them.
+static volatile uint16_t hearer = NOBODY; static int hearN;
+bool hears() { return hearer != NOBODY; }
+void sound(const int16_t* s, int n) {
+  static radiopkt::Adpcm enc; static uint8_t b[125], number = 0; static uint32_t at = 0; uint16_t who = hearer; if (who == NOBODY || closing) { hearN = 0; return; } if (millis() - at > 200) hearN = 0; at = millis();
+  for (; n--; s++) {
+    if (!hearN) { b[0] = 0xA5; b[1] = number++; b[2] = enc.value; b[3] = enc.value >> 8; b[4] = enc.index; }
+    int c = enc.encode(*s); uint8_t& to = b[5 + hearN / 2]; to = hearN & 1 ? to | c << 4 : c; if (++hearN < 240) continue; hearN = 0;
+    if (os_msys_num_free() < CONFIG_BT_NIMBLE_MSYS1_BLOCK_COUNT / 4) continue; os_mbuf* m = ble_hs_mbuf_from_flat(b, sizeof b); if (m) ble_gattc_notify_custom(who, out->getHandle(), m);
+  }
 }
 static void quick(uint16_t who) {  // short breaks between messages, long messages, and the faster radio mode where the phone has it
   ble_gap_upd_params p = {}; p.itvl_min = 12; p.itvl_max = 24; p.supervision_timeout = 400; ble_gap_update_params(who, &p);
@@ -137,13 +149,14 @@ void aim(uint8_t level, uint8_t shots, uint8_t on) { if (level == aimLevel && sh
 
 struct Srv : NimBLEServerCallbacks {
   void onConnect(NimBLEServer*) override { conn = true; }  // service() keeps Orbit findable until the app itself is linked
-  void onDisconnect(NimBLEServer*, ble_gap_conn_desc* c) override { if (viewer == c->conn_handle) viewer = NOBODY; if (sender == c->conn_handle) sender = NOBODY; }
+  void onDisconnect(NimBLEServer*, ble_gap_conn_desc* c) override { if (viewer == c->conn_handle) viewer = NOBODY; if (sender == c->conn_handle) sender = NOBODY; if (hearer == c->conn_handle) hearer = NOBODY; }
   void onDisconnect(NimBLEServer* s) override { conn = s->getConnectedCount() > 0; anyAt = 0; gAt = 0; if (!closing) NimBLEDevice::startAdvertising(); }
 };
 struct Rx : NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic* c, ble_gap_conn_desc* d) override {
     std::string v = c->getValue(); uint32_t now = millis() | 1; if (v.size() >= 2 && v[0] == 4) { watch(d, v[1]); return; }
     if (v.size() >= 3 && v[0] == 5) { if (viewer == d->conn_handle && hw::cfg.share) hw::remote((int8_t)v[1], v[2]); return; }  // {5, steps, buttons}: only from the app that shows this screen
+    if (v.size() >= 2 && v[0] == 13) { if (v[1]) { hearer = d->conn_handle; quick(d->conn_handle); } else if (hearer == d->conn_handle) hearer = NOBODY; return; }
     if (v.size() >= 2 && v[0] == 6) { letters(v); return; }
     if (v.size() >= 6 && v[0] == 7) { if (!seeWhat || !mine(d->conn_handle)) return; Seen s; s.state = v[1]; s.zoom = (uint8_t)v[2] / 10.f; s.photos = v[3]; s.seconds = (uint8_t)v[4] | (uint8_t)v[5] << 8; s.at = now; portENTER_CRITICAL(&mux); seen_ = s; portEXIT_CRITICAL(&mux); anyAt = now; return; }
     if (v.size() >= 7 && v[0] == 8) { if (seeWhat && mine(d->conn_handle)) piece((const uint8_t*)v.data(), v.size()); return; }

@@ -11,12 +11,12 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     static let picture = CBUUID(string: "7A0E0004-6C1B-4B8E-9C55-0B17C0DE0001")
 
-    @Published private(set) var state: State = .off { didSet { if state != .connected { screenPipe = nil; orders = []; sending = false; let go = holding; holding = nil; go?.invalidate(); buttons = 0; if typing != nil { typing = nil }; beta.closed(); if screen.state != .off { screen.stop() } } } }
+    @Published private(set) var state: State = .off { didSet { if state != .connected { screenPipe = nil; orders = []; sending = false; let go = holding; holding = nil; go?.invalidate(); buttons = 0; if typing != nil { typing = nil }; beta.closed(); ear.close(); if screen.state != .off { screen.stop() } } } }
     @Published private(set) var orbitBattery: Int?
     /// What Orbit wants typed right now, while its keyboard is open.
     struct Typing: Equatable { enum Kind: UInt8 { case message = 1, password, town, name }; let kind: Kind, max: Int }
     @Published private(set) var typing: Typing?
-    let sensors: Sensors, screen = LiveScreen(), beta = Beta()
+    let sensors: Sensors, screen = LiveScreen(), beta = Beta(), ear = Ear()
     private var central: CBCentralManager?, orbit: CBPeripheral?, pipe: CBCharacteristic?, screenPipe: CBCharacteristic?, watching = false, retry: Timer?
     private var orders: [Data] = [], sending = false, buttons: UInt8 = 0, holding: Timer?
     private let store = UserDefaults.standard
@@ -161,10 +161,16 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
         if c.uuid == Self.picture { if let v = c.value { arrived(v) }; return }
         guard c.uuid == Self.output else { return }
+        if let v = c.value, Ear.isVoice(v) { ear.take(v); return }
         if error != nil { if state == .pairing { disconnect() }; return }
         if let v = c.value, v.count >= 2 { orbitBattery = v[0] <= 100 ? Int(v[0]) : nil; sensors.wants = v[1]; let t = v.count >= 4 ? Typing.Kind(rawValue: v[2]).map { Typing(kind: $0, max: Int(v[3])) } : nil; if t != typing { typing = t } }
         if state != .connected { state = .connected; p.setNotifyValue(true, for: c); let w = sensors.wants; sensors.start(); sensors.wants = w; if screenPipe == nil { screen.state = .old } else if watching { watch(true) } }
-        if let v = c.value { beta.status([UInt8](v)) }
+        if let v = c.value { beta.status([UInt8](v)); hear(v.count >= 2 && v[1] & 16 != 0) }
+    }
+    /// Orbit wants its radio voices to be heard here. It uses its own speaker until this phone says that it plays.
+    private func hear(_ on: Bool) {
+        if on == (ear.place != nil) { return }
+        if on { if ear.open() { order(Data([13, 1])) } } else { ear.close(); order(Data([13, 0])) }
     }
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
         if c.uuid == Self.picture, c.isNotifying, watching { ask(true) }
@@ -176,6 +182,7 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         state = .connected; orbitBattery = 76; let a = CommandLine.arguments
         if let i = a.firstIndex(of: "-picture"), let p = CGDataProvider(filename: a[i + 1]) { screen.image = CGImage(pngDataProviderSource: p, decode: nil, shouldInterpolate: false, intent: .defaultIntent); screen.state = .live }
         if let i = a.firstIndex(of: "-beta"), let k = UInt8(a[i + 1]).flatMap(Beta.See.init) { beta.demo(k) }
+        if a.contains("-ear") { hear(true) }
         if let i = a.firstIndex(of: "-type"), let k = UInt8(a[i + 1]).flatMap(Typing.Kind.init) { typing = Typing(kind: k, max: 56) }
     }
     #endif

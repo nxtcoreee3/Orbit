@@ -3,17 +3,17 @@ T-Embed CC1101 Firmware for beginners
 
 ![The nine categories in Orbit's 3D menu](previews/image-1798665166857.jpg)
 
-Orbit turns the LilyGO T-Embed CC1101 Plus into a friendly toolbox with 29 programs in nine categories, animated 3D icons and a plain-language card for each program that says what it does, how to use it and something to try first. A hidden tenth category, Beta Projects, holds seven experiments. Its mascot is Plush the seal.
+Orbit turns the LilyGO T-Embed CC1101 Plus into a friendly toolbox with 29 programs in nine categories, animated 3D icons and a plain-language card for each program that says what it does, how to use it and something to try first. A hidden tenth category, Beta Projects, holds eight experiments. Its mascot is Plush the seal.
 
 It starts from [Launcher](https://github.com/bmorcelli/Launcher), next to your other firmware, and does not replace it.
 
-> **Status: early.** Orbit runs on a T-Embed CC1101 Plus. The newest parts (My Library, Phone Link, Motion Lab, sleep), static mode, the phone apps, the live screen, the Web Flasher, everything new in 1.1 (talking and writing in Orbit Network, the Tools and the phone controls) and all of Beta Projects have so far been tested with simulated hardware only. Please open an issue if something does not work.
+> **Status: early.** Orbit runs on a T-Embed CC1101 Plus. The newest parts (My Library, Phone Link, Motion Lab, sleep), static mode, the phone apps, the live screen, the Web Flasher, most of what is new in 1.1 (writing in Orbit Network, the Tools and the phone controls), sending songs, the radio voices on your phone and all of Beta Projects have so far been tested with simulated hardware only. Please open an issue if something does not work.
 
 ## What is in it
 
 | Category | Programs |
 |---|---|
-| Radio | Radio Waves (live spectrum), Live Listen (hear signals through the speaker), Signal Recorder, Frequencies, Orbit Network (talk and write to other Orbits) |
+| Radio | Radio Waves (live spectrum), Live Listen (hear signals through the speaker), Signal Recorder, Frequencies, Orbit Network (talk, write and send songs to other Orbits) |
 | NFC Cards | NFC Reader, NFC Emulate |
 | WiFi | WiFi Scout, WiFi Channels, 2.4 GHz Radar, Web Control |
 | Bluetooth | Bluetooth Radar (find lost gadgets), Tracker Finder, Media Remote |
@@ -22,13 +22,13 @@ It starts from [Launcher](https://github.com/bmorcelli/Launcher), next to your o
 | Play | Sound Lab with a tuner, Light Show |
 | Tools | Stopwatch, Timer, Alarm, Counter, Weather |
 | System | Settings, Device Check |
-| Beta Projects (off at first) | Phone Camera, Screen Mirror, iPod Mode, Spotify Remote, Signal Compass, Motion Sense, House Map |
+| Beta Projects (off at first) | Phone Camera, Screen Mirror, iPod Mode, Spotify Remote, Signal Compass, Motion Sense, House Map, Store Walkies |
 
 ![Every program](previews/programs.jpg)
 
 ![Some of the programs](previews/image-1798665202822.jpg)
 
-## Talk and write to other Orbits
+## Talk, write and send songs to other Orbits
 
 ![Talking, listening, messages, the keyboard and some of the Tools](previews/new-in-1.1.jpg)
 
@@ -36,9 +36,14 @@ It starts from [Launcher](https://github.com/bmorcelli/Launcher), next to your o
 
 - **Talk:** hold the dial and speak, and let go to listen. The longest message is one minute.
 - **Write:** opens a keyboard for messages of up to 56 characters. With Orbit Link connected, you can type on your phone instead.
+- **Song:** sends a piece of an MP3 or WAV file from the `music` folder on the SD card. Pick a song, turn the dial to choose where it starts, then hold the dial to send it, for up to a minute. Press the dial to listen to it yourself first. It arrives in telephone quality, and the other Orbits hear it just like a voice.
 - **Frequency:** it is shown at the top. Turn to it and press for your next saved one, or add your own in **Frequencies**.
 
-Nothing here is private, because anyone nearby with a suitable receiver can listen. Whether you may send, and whether speech is allowed, depends on your country and the frequency, so check your local rules. Orbit only sends on 315, 433, 868 and 915 MHz.
+![Choosing where a song starts, sending it, and another Orbit hearing it](previews/send-a-song.png)
+
+Nothing here is private, because anyone nearby with a suitable receiver can listen. Whether you may send, and whether speech and music are allowed, depends on your country and the frequency, so check your local rules. Orbit Network only sends on 315, 433, 868 and 915 MHz.
+
+**Hear it in your AirPods:** set **System > Settings > Radio voices** to **phone**, and connect Orbit Link 1.4 or newer. The voices from Orbit Network and Store Walkies then play on your phone, so also in any headphones connected to it. While no phone is listening, Orbit uses its own speaker. It does not work on the website.
 
 ## Beta Projects
 
@@ -55,8 +60,27 @@ These are experiments that may not work properly yet. Turn on **System > Setting
 | Signal Compass | Guesses which direction a radio signal comes from while you turn around | Phone Link, for the compass |
 | Motion Sense | Notices movement in the room by watching your router's WiFi. It is a toy, not an alarm system. | WiFi nearby |
 | House Map | Draws a simple map of your rooms and guesses in which one somebody moves | Several WiFi routers nearby, and Phone Link for the map |
+| Store Walkies | Finds ordinary walkie-talkies, lets you listen, and talks or sends songs to them | An analogue FM walkie-talkie on PMR446 or 444 MHz |
 
 Screen Mirror is not Chromecast. Only devices certified by Google can receive that. An iPhone cannot share its screen with Orbit yet.
+
+### Store Walkies
+
+![Finding active channels, listening, sending a song, and hearing it on the phone](previews/store-walkies.png)
+
+Listens to the analogue walkie-talkies you can buy in a shop, on 24 channels:
+
+- **PMR channels 1 to 16:** 446.00625 to 446.19375 MHz, for use in most of Europe
+- **PTS Channels 1 to 8:** 444.600, 444.650, 444.800, 444.825, 444.850, 444.875, 444.925 and 444.975 MHz, the licence-free channels in Sweden
+
+1. Orbit goes through all channels again and again. A channel turns green when somebody talks on it, and stays marked for five minutes.
+2. Turn to a channel and press to open it. You hear it when somebody talks.
+3. Hold the dial to talk, or choose **Song** to send a piece of an MP3 or WAV file. Orbit waits while somebody else is talking.
+4. Choose **Speaker** or **Phone** for the sound. **Phone** plays it in Orbit Link, so also in your AirPods.
+
+**Switch off the privacy code** (also called CTCSS, DCS or sub-channel) on the walkie-talkie, or it stays silent when you talk. Digital walkie-talkies cannot be understood. Voices sound rough, because this radio chip was made for data and not for speech.
+
+**Check your rules before you talk or send a song.** The T-Embed is not an approved walkie-talkie. PMR446 is only meant for approved handheld radios, and outside Europe these frequencies may belong to somebody else. The PTS Channels are for Sweden, where [the rules](https://pts.se/contentassets/b05c8a7d01a64783aafc6a19e1b78590/ptsfs-2025-1-foreskrifter-om-undantag-fran-tillstandsplikt-for-anvandning-av-vissa-radiosandare.pdf) let you send for at most a tenth of the time. Orbit keeps to six minutes an hour there, and to one minute at a time everywhere. Only talk to people who expect you, and remember that anyone nearby can listen.
 
 ### House Map
 
@@ -148,7 +172,7 @@ When Orbit opens its keyboard, the apps show a text field, so you can type there
 |---|---|
 | Turn the dial | Choose |
 | Press the dial | Open or confirm |
-| Hold the dial | Light ring off or on. In Orbit Network: talk |
+| Hold the dial | Light ring off or on. In Orbit Network: talk, or send a song |
 | Press the top button | Go back. On the categories: explain the programs inside |
 | Hold the top button for about 2 seconds | Sleep |
 

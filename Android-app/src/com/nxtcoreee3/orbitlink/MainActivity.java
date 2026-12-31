@@ -67,8 +67,8 @@ public final class MainActivity extends Activity {
     private EditText typeField;
     private Button typeDone;
     private int typeShown;
-    private LinearLayout beta;
-    private TextView betaTitle, betaNote, spotNote, spotHelp;
+    private LinearLayout beta, ear;
+    private TextView earNote, betaTitle, betaNote, spotNote, spotHelp;
     private EditText client;
     private Dialog settings;
     private ProgressBar songBar;
@@ -115,7 +115,7 @@ public final class MainActivity extends Activity {
         LinearLayout page = column();
         page.setPadding(dp(20), dp(8), dp(20), dp(32));
         page.addView(typing(), gap(8));  // on top, so the keyboard does not cover it
-        page.addView(beta(), gap(8));
+        page.addView(ear(), gap(8)); page.addView(beta(), gap(8));
         page.addView(new PlanetView(this), new LinearLayout.LayoutParams(FULL, dp(216)));
         title = text("", 28, TEXT, true); title.setGravity(Gravity.CENTER); title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
@@ -283,6 +283,10 @@ public final class MainActivity extends Activity {
     }
 
     // ---- Beta Projects. The card is there while the program is open on Orbit.
+    private View ear() {  // there while Orbit sends its radio voices to this phone
+        ear = column(); ear.setBackground(round(CARD)); ear.setPadding(dp(16), dp(14), dp(16), dp(16)); ear.setVisibility(View.GONE);
+        ear.addView(text("Radio voices", 17, TEXT, true)); earNote = text("", 14, DIM, false); ear.addView(earNote, gap(2)); return ear;
+    }
     private View beta() {
         beta = column(); beta.setBackground(round(CARD)); beta.setPadding(dp(16), dp(14), dp(16), dp(16)); beta.setVisibility(View.GONE);
         betaTitle = text("", 17, TEXT, true); beta.addView(betaTitle); betaNote = text("", 14, DIM, false); beta.addView(betaNote, gap(2));
@@ -290,7 +294,8 @@ public final class MainActivity extends Activity {
         betaGo = quiet(""); betaGo.setTextColor(INK); betaGo.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), round(BLUE), null)); betaGo.setOnClickListener(v -> betaTapped()); beta.addView(betaGo, gap(12)); return beta;
     }
     private void drawBeta(int see) {
-        drawSettings();
+        drawSettings(); String heard = LinkService.heardOn(); ear.setVisibility(heard == null ? View.GONE : View.VISIBLE);
+        if (heard != null) put(earNote, "You hear what your T-Embed hears on " + heard + ". To use your AirPods, connect them to this phone as always.");
         beta.setVisibility(see == LinkService.NOTHING ? View.GONE : View.VISIBLE); if (see == LinkService.NOTHING) return;
         Outbox box = LinkService.songs(); boolean in = see == LinkService.SPOTIFY && LinkService.spotify(this).signedIn(), sending = box != null && !box.songs.isEmpty();
         songBar.setVisibility(see == LinkService.SONGS && sending ? View.VISIBLE : View.GONE); betaGo.setVisibility(in ? View.GONE : View.VISIBLE);

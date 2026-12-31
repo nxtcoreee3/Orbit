@@ -5,7 +5,8 @@
 namespace music {
 bool begin();                 // takes the speaker; false when memory is too tight
 void end();
-void play(const String& path);
+void play(const String& path, float from = 0);  // from: 0..1 of the song
+void tap(void (*to)(const int16_t*, int n, int hz));  // also gets everything that is played
 void halt();                  // stops the song
 void pause(bool on);
 enum State : uint8_t { IDLE, PLAYING, DONE, BROKEN };  // DONE: played to the end. BROKEN: this file cannot be played

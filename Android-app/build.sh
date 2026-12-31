@@ -7,7 +7,7 @@ export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Con
 TOOLS="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"; JAR="$(ls -d "$SDK"/platforms/android-*/android.jar | sort -V | tail -1)"
 rm -rf build; mkdir -p build/gen build/classes build/dex
 "$TOOLS/aapt2" compile --dir res -o build/res.zip
-"$TOOLS/aapt2" link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml --java build/gen --min-sdk-version 26 --target-sdk-version 36 --version-code 4 --version-name 1.3 build/res.zip
+"$TOOLS/aapt2" link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml --java build/gen --min-sdk-version 26 --target-sdk-version 36 --version-code 5 --version-name 1.4 build/res.zip
 "$JAVA_HOME/bin/javac" -nowarn --release 17 -classpath "$JAR" -d build/classes $(find src build/gen -name '*.java')
 "$TOOLS/d8" --release --min-api 26 --lib "$JAR" --output build/dex $(find build/classes -name '*.class')
 (cd build/dex && zip -q ../base.apk classes.dex)

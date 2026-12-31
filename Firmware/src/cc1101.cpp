@@ -1,5 +1,6 @@
 #include "cc1101.h"
 #include <driver/i2s.h>
+#include <soc/ledc_struct.h>
 namespace cc {
 static SPISettings spi(4000000, MSBFIRST, SPI_MODE0);
 static RfMode mode = RF_OOK;
@@ -91,6 +92,27 @@ bool dataSend(const void* p) {
   sel(); SPI.transfer(0x7F); for (int i = 0; i < 64; i++) SPI.transfer(d[i]); des(); strobe(0x35); delayMicroseconds(20); return ok;
 }
 void dataEnd() { hw::lcd.waitDMA(); waitIdle(); strobe(0x36); strobe(0x3B); wr(0x13, 0x00); wr(0x08, 0x32); wr(0x02, 0x0D); }
+
+void fmRx(float mhz) { hw::Bus b; setMode(RF_FM_NARROW); wr(0x08, 0x32); wr(0x02, 0x0D); pinMode(PIN_CC_GDO0, INPUT); rx(mhz); }
+void fmTune(float mhz) { hw::Bus b; rx(mhz); }
+float ones(int ms) { uint32_t n = 0, up = 0; for (uint32_t t = micros(); micros() - t < ms * 1000u; n += 16) for (int i = 0; i < 16; i++) up += digitalRead(PIN_CC_GDO0); return (float)up / n; }
+// The chip can only send on one of two frequencies, 2.4 kHz to each side, or 4.8 on the wider PTS Channels. Switched 156250 times a second, the share of time on the upper one is the voice.
+enum { ROOM = 2048 }; static int16_t* wave; static volatile uint32_t wIn, wOut; static volatile bool flowing; static hw_timer_t* beat; const int PWM = 0;
+static void IRAM_ATTR onBeat() {  // 32000 times a second: every sample, and halfway to the next
+  static int16_t a = 0, b = 0; static int rest = 0; static bool half = false; int s;
+  if ((half = !half)) { a = b; b = flowing && wIn != wOut ? wave[wOut++ % ROOM] : 0; s = (a + b) / 2; } else s = b;
+  int d = 128 * 256 + s * 127 / 128 + rest; rest = d & 255; auto& c = LEDC.channel_group[0].channel[PWM]; c.duty.duty = d >> 8 << 4; c.conf1.duty_start = 1; c.conf0.low_speed_update = 1;
+}
+void fmTx(float mhz) {
+  if (!wave) wave = (int16_t*)heap_caps_malloc(ROOM * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); if (!wave) return; wIn = wOut = 0; flowing = false; ledcSetup(PWM, 156250, 8);
+  { hw::Bus b; strobe(0x36); wr(0x10, 0x0E); wr(0x11, 0x3B); wr(0x12, 0x00); wr(0x15, mhz < 445.5f ? 0x14 : 0x04); wr(0x22, 0x10); wr(0x08, 0x32); wr(0x3E, 0xC0); wr(0x02, 0x2E); ledcAttachPin(PIN_CC_GDO0, PWM); ledcWrite(PWM, 128); tune(mhz); strobe(0x35); }
+  beat = timerBegin(1, 2, true); timerAttachInterrupt(beat, onBeat, true); timerAlarmWrite(beat, 1250, true); timerAlarmEnable(beat);
+}
+void fmPut(const int16_t* s, int n) { if (!wave) return; for (; n-- && wIn - wOut < ROOM; wIn++) wave[wIn % ROOM] = *s++; if (wIn - wOut > 900) flowing = true; }  // 56 ms in hand
+void fmEnd() {
+  if (!wave) return; flowing = true; for (uint32_t t = millis(); wIn != wOut && millis() - t < 200;) delay(2);
+  { hw::Bus b; strobe(0x36); } timerAlarmDisable(beat); timerDetachInterrupt(beat); timerEnd(beat); ledcDetachPin(PIN_CC_GDO0); pinMode(PIN_CC_GDO0, INPUT); hw::Bus b; wr(0x02, 0x0D); free(wave); wave = nullptr;
+}
 }  // namespace cc
 
 namespace sampler {

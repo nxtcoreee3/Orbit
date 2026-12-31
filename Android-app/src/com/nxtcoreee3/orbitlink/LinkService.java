@@ -91,6 +91,8 @@ public final class LinkService extends Service {
     private int wants, refused;
     private long wroteAt, wait = 1000;
     private final Outbox outbox = new Outbox();
+    private final Ear ear = new Ear();
+    private static final int HEAR = 16;
     private int presses, askedRoom;
     private long reportedAt;
     private byte[] report = {7, 0, 10, 0, 0, 0}, cover;
@@ -186,7 +188,7 @@ public final class LinkService extends Service {
         closeGatt();
         gatt = d.connectGatt(this, patient, callbacks, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, main);
     }
-    private void closeGatt() { BluetoothGatt g = gatt; gatt = null; pipe = status = picture = null; feed = Feed.OFF; screen.reset(); project(NOTHING); outbox.reset(); askedRoom = 0; if (g != null) { g.disconnect(); g.close(); } }
+    private void closeGatt() { BluetoothGatt g = gatt; gatt = null; pipe = status = picture = null; feed = Feed.OFF; screen.reset(); project(NOTHING); ear.close(); outbox.reset(); askedRoom = 0; if (g != null) { g.disconnect(); g.close(); } }
     private void close() {
         stopScan(); main.removeCallbacks(again); closeGatt(); sensors.stop(); queue.clear(); orders.clear(); buttons = 0; typeKind = 0; writing = false; orbitBattery = -1; wants = 0; main.removeCallbacks(holding);
         if (awake.isHeld()) awake.release();
@@ -289,9 +291,9 @@ public final class LinkService extends Service {
         }
     };
     private void ask(boolean on) { send(4, new byte[]{4, (byte) (on ? 1 : 0)}); }
-    private void pace() { if (gatt != null) gatt.requestConnectionPriority(watching || see != NOTHING || (wants & 2) != 0 ? BluetoothGatt.CONNECTION_PRIORITY_HIGH : BluetoothGatt.CONNECTION_PRIORITY_BALANCED); }
+    private void pace() { if (gatt != null) gatt.requestConnectionPriority(watching || see != NOTHING || (wants & (2 | HEAR)) != 0 ? BluetoothGatt.CONNECTION_PRIORITY_HIGH : BluetoothGatt.CONNECTION_PRIORITY_BALANCED); }
     private void arrived(BluetoothGattCharacteristic c, byte[] v) {
-        if (!SCREEN.equals(c.getUuid())) { news(v); return; }
+        if (!SCREEN.equals(c.getUuid())) { if (Ear.isVoice(v)) ear.take(v); else news(v); return; }
         if (!watching) return;
         int got = screen.take(v);
         if (got == Screen.LOST) ask(true);
@@ -306,7 +308,7 @@ public final class LinkService extends Service {
         if (v == null || v.length < 2) return;
         orbitBattery = (v[0] & 255) <= 100 ? v[0] : -1;
         typeKind = v.length >= 4 ? v[2] : 0; typeMax = v.length >= 4 ? v[3] & 255 : 0;
-        if (v[1] != wants) { wants = v[1]; sensors.want(wants); pace(); }
+        if (v[1] != wants) { wants = v[1]; sensors.want(wants); pace(); main.removeCallbacks(hear); main.post(hear); }
         int what = v.length >= 15 ? v[4] : NOTHING, shots = v.length >= 15 ? v[6] & 255 : 0;
         if (v.length >= 15) { level = v[5] & 255; on = v[7] & 255; outbox.status(v, SystemClock.elapsedRealtime()); }
         boolean pressed = what == see && shots != presses; presses = shots;
@@ -315,6 +317,18 @@ public final class LinkService extends Service {
         if (see != NOTHING && onAim != null) onAim.changed(pressed);
         if (onChange != null) onChange.run();
     }
+
+    /** Orbit wants its radio voices to be heard here. It uses its own speaker until this phone says that it plays. Said again now and then, as a message can get lost. */
+    private final Runnable hear = new Runnable() {
+        @Override public void run() {
+            boolean on = (wants & HEAR) != 0; if (!on) { if (ear.isOpen()) { ear.close(); send(13, new byte[]{13, 0}); if (onChange != null) onChange.run(); } return; }
+            if (gatt == null) return; main.postDelayed(this, 2000); if (state != State.CONNECTED) return;
+            if (outbox.room < 125) { gatt.requestMtu(247); main.removeCallbacks(this); main.postDelayed(this, 500); return; }  // a piece of sound needs a long message
+            if (ear.open()) send(13, new byte[]{13, 1}); if (onChange != null) onChange.run();
+        }
+    };
+    /** Where the radio voices play, or null. */
+    static String heardOn() { return running != null && running.ear.isOpen() ? running.ear.place() : null; }
 
     // ---- Beta Projects: pictures, songs and Spotify
     private void project(int what) {

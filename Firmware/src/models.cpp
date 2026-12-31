@@ -140,6 +140,9 @@ void iNet(Mesh& m) {  // a walkie-talkie
   for (int i = 0; i < 4; i++) m.box(-.05f, .36f + i * .15f, -.215f, .6f, .06f, .02f, 0x15574F); m.layer = 2; m.box(-.18f, -.06f, -.245f, .3f, .08f, .01f, 0x7CF0A6);
   m.layer = 0; waves(m, -.32f, -.78f, 0, .28f, .21f, 2, -.35f, .6f, .055f, 0x8CF2E4, 0x36D6C3);
 }
+void iWalkies(Mesh& m) {  // two walkie-talkies from a shop
+  static const Col c[] = {0xFFC23D, 0xFF7A59}; for (int i = 0; i < 2; i++) { float x = i ? .52f : -.52f, z = i ? .1f : -.1f; m.layer = 0; m.cyl({x - .2f, -.4f, z}, {x - .2f, -1.0f, z}, .08f, .06f, 8, K, 0x5B6788); m.rbox(x, .25f, z, .8f, 1.3f, .4f, .14f, c[i]); m.layer = 1; m.rbox(x, -.1f, z - .21f, .54f, .3f, .04f, .05f, INK, 0, .01f); for (int k = 0; k < 3; k++) m.box(x, .3f + k * .16f, z - .205f, .46f, .07f, .02f, 0x6B3A20); m.layer = 0; }
+}
 void iWeb(Mesh& m) {  // a browser window
   m.rbox(0, 0, 0, 2.1f, 1.5f, .16f, .16f, 0xDCE4F5); m.layer = 1; m.rbox(0, .13f, -.085f, 1.92f, 1.08f, .03f, .08f, 0x12263A, 0, .01f);
   static const Col c[] = {0xFF6B7F, GOLD, 0x4ADE80}; for (int i = 0; i < 3; i++) m.cyl({-.82f + i * .2f, -.58f, -.08f}, {-.82f + i * .2f, -.58f, -.1f}, .07f, .07f, 10, c[i], c[i]); m.rbox(.34f, -.58f, -.085f, 1.1f, .13f, .02f, .05f, 0xAAB6D3, 0, .005f);

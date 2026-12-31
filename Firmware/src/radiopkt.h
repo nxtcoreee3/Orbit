@@ -108,4 +108,19 @@ struct Listener {  // and back up to 16 kHz
   Filter f;
   void run(const int16_t* in, int n, int16_t* out) { for (int i = 0; i < n; i++) for (int j = 0; j < 2; j++) { f.push(j ? 0 : in[i] * 2.f); float v = f.out(); *out++ = v > 32767 ? 32767 : v < -32768 ? -32768 : (int16_t)v; } }
 };
+// Takes a song of any speed down to 8 kHz. What 8 kHz cannot carry is filtered out first, and quiet songs are made louder.
+struct Music {
+  static const int K = 512, Z = 256; float h[K + 1], z[Z] = {}, peak = 0, gain = 1, level = 0; int at = 0, phase = 0; static constexpr float HALF = .0015f;  // how far the filter reaches to each side, in seconds
+  Music() { for (int i = 0; i <= K; i++) { float t = HALF * i / K, x = 6.2831853f * 3550 * t; h[i] = (i ? sinf(x) / x : 1) * (.54f + .46f * cosf(3.14159265f * i / K)); } }
+  int run(const int16_t* in, int n, int hz, int16_t* out) {  // room for n * 8000 / hz + 1
+    int k = 0; const float c = ceilf(HALF * hz), scale = K / (HALF * hz);
+    while (n--) {
+      z[at] = *in++; at = (at + 1) & (Z - 1); phase += 8000; if (phase < hz) continue; phase -= hz;
+      float mid = c + phase / 8000.f, s = 0, w = 0; for (int j = 0; j <= 2 * c + 1; j++) { float x = fabsf(j - mid) * scale; if (x >= K) continue; int i = x; float g = h[i] + (h[i + 1] - h[i]) * (x - i); s += g * z[(at - 1 - j) & (Z - 1)]; w += g; }
+      float v = s / w, a = fabsf(v); peak = a > peak ? peak + (a - peak) * .1f : peak * .99995f; float want = 22000 / (peak > 6000 ? peak : 6000); gain += (want - gain) * (want < gain ? .02f : .0004f);
+      v *= gain; v = v > 32000 ? 32000 : v < -32000 ? -32000 : v; level += (fabsf(v) - level) * .004f; out[k++] = (int16_t)v;
+    }
+    return k;
+  }
+};
 }  // namespace radiopkt

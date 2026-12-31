@@ -42,7 +42,7 @@
 #define H 170
 #define LEDS 8
 #define AUDIO_RATE 16000
-#define ORBIT_VERSION "1.1.2"
+#define ORBIT_VERSION "1.1.3"
 
 typedef uint32_t Col;  // always RGB888; LovyanGFX reads uint32_t as 24-bit colour
 
@@ -64,6 +64,7 @@ struct Settings {
   bool aod = true;                   // screen saver / always-on display when idle
   bool share = true;                 // the phone apps and the website may show this screen
   bool still = false;                // static mode: models hold still, no effects, only what changed is redrawn
+  bool viaPhone = false;             // walkie-talkies and other Orbits are heard on the phone, so also in its earphones
   bool dev = false;                  // Developer Options: shows the category Beta Projects
 };
 

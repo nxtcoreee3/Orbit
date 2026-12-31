@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		063C9C206B482CE8ED590380 /* Camera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 518B4368A346C3F1A3C7791E /* Camera.swift */; };
 		10B2D10B2EB0AAA900F583EE /* Outbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23689DFEF846217B778BB1DC /* Outbox.swift */; };
+		D7AEEEA320086DD6E85283D7 /* Ear.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC9418DC2847EA8F01B8D9FB /* Ear.swift */; };
 		207AA60F6FA2C8A2A94B84E5 /* Packets.swift in Sources */ = {isa = PBXBuildFile; fileRef = D090DBF5B901B26B54692717 /* Packets.swift */; };
 		5A8E0C6C0AA11233C38E6A27 /* Screen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A92E9773F7077E1F6AB3FE7 /* Screen.swift */; };
 		68377D461AB68F19244F17D2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 36190B061713111AD0F3D33B /* Assets.xcassets */; };
@@ -24,6 +25,7 @@
 		17848DAC657071BBB78F0816 /* OrbitLinkApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrbitLinkApp.swift; sourceTree = "<group>"; };
 		1A92E9773F7077E1F6AB3FE7 /* Screen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Screen.swift; sourceTree = "<group>"; };
 		23689DFEF846217B778BB1DC /* Outbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Outbox.swift; sourceTree = "<group>"; };
+		EC9418DC2847EA8F01B8D9FB /* Ear.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ear.swift; sourceTree = "<group>"; };
 		36190B061713111AD0F3D33B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		518B4368A346C3F1A3C7791E /* Camera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Camera.swift; sourceTree = "<group>"; };
 		575D252448B25CB0994B8049 /* OrbitLink.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = OrbitLink.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -54,6 +56,7 @@
 				8F9D275993B7483B17F8A115 /* Link.swift */,
 				17848DAC657071BBB78F0816 /* OrbitLinkApp.swift */,
 				23689DFEF846217B778BB1DC /* Outbox.swift */,
+				EC9418DC2847EA8F01B8D9FB /* Ear.swift */,
 				D090DBF5B901B26B54692717 /* Packets.swift */,
 				1A92E9773F7077E1F6AB3FE7 /* Screen.swift */,
 				D0C480B0B945523C65725A53 /* Sensors.swift */,
@@ -146,6 +149,7 @@
 				B1DEE73B1DD1346210EDD17E /* Link.swift in Sources */,
 				DADEFD1CAF1F18003C67745B /* OrbitLinkApp.swift in Sources */,
 				10B2D10B2EB0AAA900F583EE /* Outbox.swift in Sources */,
+				D7AEEEA320086DD6E85283D7 /* Ear.swift in Sources */,
 				207AA60F6FA2C8A2A94B84E5 /* Packets.swift in Sources */,
 				5A8E0C6C0AA11233C38E6A27 /* Screen.swift in Sources */,
 				A83884983DA526163509881A /* Sensors.swift in Sources */,
@@ -191,7 +195,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -204,7 +208,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.3;
+				MARKETING_VERSION = 1.4;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -266,7 +270,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -285,7 +289,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.3;
+				MARKETING_VERSION = 1.4;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
