@@ -33,7 +33,7 @@ struct Group {
   Mesh mesh;
 };
 extern Group groups[];
-extern const int groupCount;
+extern const int groupCount;             // the last one is Beta Projects, shown only with Developer Options on
 
 namespace ui {
 extern const Col BG, PANEL, LINE, TXT, DIM, GOOD, WARN, BAD;
@@ -52,6 +52,7 @@ void glow(Col c, float lo, float hi, float speed);  // a soft wave around the li
 void draw3d(const Mesh& m, float cx, float cy, float size, float yaw, float pitch, float roll = 0, float light = 1);
 void backdrop(Col accent, float drift);
 bool frame(In& in, const char* hint);   // false when the user leaves the program. Hint: "Turn: choose    Press: open"
+In input();                             // for programs that draw the whole screen themselves instead of calling frame()
 void hintLine(const char* hint, int y = 159);
 void present();
 void text(int x, int y, const char* s, Col c, const lgfx::IFont* f, lgfx::textdatum_t d = lgfx::top_left);
@@ -77,6 +78,7 @@ extern const int lightCount;
 Col lightColor(int mode, int i, float hue);  // colour for LED i of an effect, animated by t
 void ambientLeds();                           // paints the kept effect (cfg.lightFx) onto the ring; nothing if 0
 }
+extern const lgfx::GFXfont BIG56, BIG40, BOLD18;  // digits only (BIG56 has A to G and # too), in bigfonts.cpp
 #define F_S (&fonts::DejaVu9)
 #define F_M (&fonts::DejaVu12)
 #define F_L (&fonts::DejaVu18)

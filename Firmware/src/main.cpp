@@ -124,6 +124,30 @@ App apps[] = {
    "An alarm clock that rings and flashes, also while Orbit sleeps. It rings even when the volume is off.",
    "Turn to the hour or the minute, press, turn to change it and press again. Choose Once or Every day. When it rings, press to stop or use the top button for five more minutes.",
    "Orbit forgets the time when it loses power. Phone Link and Weather set it again by themselves, or set it here.", iAlarm, appAlarm},
+  {"Phone Camera", "Your phone's camera on this screen", 0xFF8FB3,
+   "Beta. Shows what your phone's camera sees, live, and turns the T-Embed into its remote. Photos and videos are saved on your phone in full quality.",
+   "Connect the Orbit Link app and tap Start camera. Turn to zoom, press for a photo, and hold the dial to start or stop a video.",
+   "Lean your phone on a shelf and take a group photo with the dial.", iCam, appCamera},
+  {"Screen Mirror", "See another screen here", 0x6EC1FF,
+   "Beta. Shows the screen of an Android phone, or of a computer with Chrome through the Orbit website. It is not Chromecast: only Google's partners can receive that. iPhones cannot do this yet.",
+   "Connect Orbit Link and tap Share screen. Press to make the picture larger, then turn to scroll.",
+   "Share a browser window from your computer and scroll it with the dial.", iMirror, appMirror},
+  {"iPod Mode", "Your own songs, MP3 or WAV", 0xFF6B9A,
+   "Beta. Plays songs from the folder music on the SD card through the speaker. AirPods cannot connect to the T-Embed, because its chip lacks the kind of Bluetooth they need. Your phone can play the songs instead, and then its AirPods work.",
+   "Choose Add music to send songs from Orbit Link or a browser. While a song plays, turn for volume, press to pause, and hold the dial to switch to choosing songs.",
+   "Pick Add music, then Listen on my phone, and control the songs from here.", iPod, appIpod},
+  {"Spotify Remote", "What is playing, and the controls", 0x1ED760,
+   "Beta. Shows the song Spotify is playing on your phone, computer or speaker, and controls it. The music comes from there, not from the T-Embed. Controlling it needs Spotify Premium.",
+   "In Orbit Link, tap the gear and connect Spotify. Then turn for volume, press to pause, and hold the dial to switch to changing songs.",
+   "Play a song on your computer and skip it from the sofa.", iSpot, appSpotify},
+  {"Signal Compass", "Which way does it come from?", 0xFFB84D,
+   "Beta. Guesses the direction of a radio sender. Your body blocks part of the signal, so it is weakest when the sender is behind you. Your phone tells Orbit which way you face.",
+   "Connect Orbit Link. Hold the T-Embed and your phone together at your chest and turn around once, slowly, while the sender is on. Turn the dial for another frequency.",
+   "Let a friend keep pressing a wireless doorbell and find them.", iCompass, appCompass},
+  {"Motion Sense", "Notices movement through WiFi", 0xA78BFA,
+   "Beta. People walking around change how strongly your router's WiFi arrives. This watches the strength and tells you when something moves. It is a toy, not an alarm system.",
+   "Put the T-Embed down across the room from your router and keep still while it learns. Turn to change the sensitivity, press for sound on or off.",
+   "Walk between the T-Embed and the router and watch the bars.", iSense, appSense},
 };
 const int appCount = sizeof(apps) / sizeof(apps[0]);
 
@@ -138,6 +162,7 @@ Group groups[] = {
   {"Play", "Plush the seal, sound and lights", 0x8FD4FF, iPlush, {appPlush, appSound, appLight}},
   {"Tools", "Clock, counter and weather", 0xFF6B7F, gTools, {appStopwatch, appTimer, appAlarm, appCounter, appWeather}},
   {"System", "Settings and device check", 0xAAB6D3, iSet, {appSettings, appCheck}},
+  {"Beta Projects", "Experiments that may not work", 0xFF8FB3, gBeta, {appCamera, appMirror, appIpod, appSpotify, appCompass, appSense}},  // stays last: only shown with Developer Options
 };
 const int groupCount = sizeof(groups) / sizeof(groups[0]);
 

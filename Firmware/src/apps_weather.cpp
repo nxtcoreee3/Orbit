@@ -104,7 +104,7 @@ void appWeather() {
     if (gotAt && millis() - gotAt > 1800000) { refresh(); if (millis() - gotAt > 1800000) gotAt = millis() - 1500000; continue; }  // open for a long time; when it fails, try again in five minutes
     if (!now.ok) { message("No weather yet", "Press the dial for options: try again, or choose another town or WiFi.", WARN); present(); continue; }
     int want = weather::kind(now.code) * 2 + now.day; if (want != skyFor) { skyFor = want; sky = Mesh(); buildSky(sky, weather::kind(now.code), now.day); }
-    draw3d(sky, 52, 68, 34, sway(.4f), .15f); char b[16]; snprintf(b, sizeof b, "%d", deg(now.temp)); text(104, 40, b, TXT, &fonts::DejaVu40, lgfx::top_left); cv.setFont(&fonts::DejaVu40); int x = 108 + cv.textWidth(b); cv.drawCircle(x + 3, 46, 3, TXT); cv.drawCircle(x + 3, 46, 2, TXT); text(x + 9, 42, fahrenheit ? "F" : "C", DIM, F_L);
+    draw3d(sky, 52, 68, 34, sway(.4f), .15f); char b[16]; snprintf(b, sizeof b, "%d", deg(now.temp)); text(104, 40, b, TXT, &BIG40, lgfx::top_left); cv.setFont(&BIG40); int x = 108 + cv.textWidth(b); cv.drawCircle(x + 3, 46, 3, TXT); cv.drawCircle(x + 3, 46, 2, TXT); text(x + 9, 42, fahrenheit ? "F" : "C", DIM, F_L);
     clipText(106, 25, 204, place.name, DIM, F_M); clipText(106, 82, 120, weather::describe(now.code, now.day), mix(cur->col, TXT, .4f), F_M);
     auto fact = [](int y, const char* n, const char* fmt, int v) { text(214, y, n, DIM, F_S); textf(312, y - 2, TXT, F_M, lgfx::top_right, fmt, v); };
     fact(46, "Feels like", fahrenheit ? "%d F" : "%d C", deg(now.feels)); fact(65, "Rain today", "%d%%", std::max(0, now.d[0].rain)); fact(84, "Wind", hw::cfg.mph ? "%d mph" : "%d km/h", weather::whole(hw::cfg.mph ? now.wind * .6214f : now.wind));

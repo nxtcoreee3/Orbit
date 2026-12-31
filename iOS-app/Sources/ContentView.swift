@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 private let night = Color(red: 0.03, green: 0.04, blue: 0.08), card = Color(red: 0.08, green: 0.10, blue: 0.17)
 private let blue = Color(red: 0.36, green: 0.55, blue: 1), gold = Color(red: 1, green: 0.76, blue: 0.27), green = Color(red: 0.29, green: 0.87, blue: 0.5)
@@ -11,6 +12,7 @@ struct ContentView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var phase
     @State private var watch = false
+    @State private var settings = false
     private var on: Bool { link.state == .connected }
 
     var body: some View {
@@ -23,13 +25,18 @@ struct ContentView: View {
                     Text(detail).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
                 mainButton
+                if on { BetaCard(beta: link.beta, spotify: link.beta.spotify) { settings = true } }
                 if on { LiveCard(link: link, screen: link.screen) { watch = $0; link.watch($0) }; readings }
                 sharing
-                Text("Your data goes straight to your T-Embed over Bluetooth. It is not stored or sent anywhere else.")
+                Text("Your data goes straight to your T-Embed over Bluetooth. It is not stored or sent anywhere else. Only Spotify Remote uses the internet, to talk to Spotify.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             .padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: 520).frame(maxWidth: .infinity)
         }
+        .overlay(alignment: .topTrailing) {
+            Button { settings = true } label: { Image(systemName: "gearshape.fill").font(.title3).foregroundStyle(.white).frame(width: 48, height: 48).background(card, in: Circle()) }.accessibilityLabel("Settings").padding(.trailing, 16).padding(.top, 4)
+        }
+        .sheet(isPresented: $settings) { SettingsSheet(spotify: link.beta.spotify) }
         .background(night.ignoresSafeArea()).tint(blue)
         .onAppear { sensors.shareLocation = shareLocation; sensors.shareMotion = shareMotion }
         .onChange(of: phase) { if phase == .background { link.watch(false) } else if phase == .active, watch { link.watch(true) } }
@@ -138,6 +145,86 @@ private struct LiveCard: View {
         case .notShared: "Your T-Embed does not share its screen. Turn on Live screen in its Settings."
         case .old: "Your T-Embed needs a newer Orbit for this. If you just updated it, forget Orbit in your iPhone's Bluetooth settings and connect again."
         }
+    }
+}
+/// Beta Projects. The card is there while the program is open on Orbit.
+private struct BetaCard: View {
+    @ObservedObject var beta: Beta
+    @ObservedObject var spotify: Spotify
+    let settings: () -> Void
+    @State private var picking = false
+    @State private var filming = false
+    private let quiet = Color(red: 0.15, green: 0.19, blue: 0.29)
+    var body: some View {
+        if beta.see != .nothing {
+            VStack(alignment: .leading, spacing: 12) {
+                Row(title, note)
+                switch beta.see {
+                case .camera: Button("Start camera") { filming = true }.buttonStyle(Big(color: blue, text: .white))
+                case .songs:
+                    if let s = beta.sending { ProgressView(value: s.part); Button("Cancel") { beta.cancelSongs() }.buttonStyle(Big(color: quiet, text: .white)) }
+                    else { Button("Choose songs") { picking = true }.buttonStyle(Big(color: blue, text: .white)).disabled(beta.opening) }
+                case .spotify:
+                    if !spotify.signedIn { Button("Connect in Settings", action: settings).buttonStyle(Big(color: blue, text: .white)) }
+                default: EmptyView()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(16).background(card, in: RoundedRectangle(cornerRadius: 16))
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.mp3, .wav], allowsMultipleSelection: true) { if case .success(let files) = $0 { beta.add(files) } }
+            .fullScreenCover(isPresented: $filming) { CameraScreen(beta: beta) { filming = false } }
+        }
+    }
+    private var title: String { switch beta.see { case .camera: "Phone Camera"; case .screen: "Screen Mirror"; case .songs: "Add music"; default: "Spotify Remote" } }
+    private var note: String {
+        switch beta.see {
+        case .camera: "Your T-Embed shows what your camera sees. Photos and videos are saved in Photos."
+        case .screen: "This needs an Android phone or a computer. An iPhone does not let an app share the whole screen this simply."
+        case .songs: beta.opening ? "Opening the files." : beta.sending.map { "Sending \($0.name)." + ($0.more > 0 ? " \($0.more) more to go." : "") } ?? beta.result ?? "MP3 and WAV files go to the SD card in your T-Embed. A song takes a minute or two over Bluetooth."
+        default: spotify.signedIn ? "Connected. Your T-Embed shows what is playing and controls it." : "Connect Spotify once in Settings, the gear at the top."
+        }
+    }
+}
+/// Behind the gear: Spotify, and who made this.
+private struct SettingsSheet: View {
+    @ObservedObject var spotify: Spotify
+    @State private var client = ""
+    @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
+    private let quiet = Color(red: 0.15, green: 0.19, blue: 0.29)
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 24) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Row("Spotify Remote", spotify.error ?? (spotify.signedIn ? "Connected. Open Spotify Remote in Beta Projects on your T-Embed. The sound stays where Spotify plays." : "Shows on your T-Embed what is playing and controls it. Spotify wants everybody to use a key of their own. It needs Spotify Premium and takes a few minutes, once."))
+                        if spotify.signedIn { Button("Disconnect Spotify") { spotify.signOut() }.buttonStyle(Big(color: quiet, text: .white)) } else { key }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(16).background(card, in: RoundedRectangle(cornerRadius: 16))
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Credits").font(.headline)
+                        Row("nxtcoreee3", "Creator"); Row("Claude", "AI developer")
+                        Row("Orbit Link \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")", "Open source under the MIT licence")
+                        Button("See Orbit on GitHub") { openURL(URL(string: "https://github.com/nxtcoreee3/Orbit")!) }.buttonStyle(Big(color: quiet, text: .white))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(16).background(card, in: RoundedRectangle(cornerRadius: 16))
+                }
+                .padding(.horizontal, 20).padding(.vertical, 16)
+            }
+            .background(night.ignoresSafeArea()).navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .tint(blue)
+    }
+    @ViewBuilder private var key: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("1. Open Spotify's developer page, sign in and create an app. Choose Web API.")
+            Text("2. As redirect address, enter **\(Spotify.back)**").textSelection(.enabled)
+            Text("3. Copy the Client ID of your app and paste it here.")
+        }
+        .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        TextField("Client ID", text: $client).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.asciiCapable).padding(14).background(quiet, in: RoundedRectangle(cornerRadius: 12)).onAppear { if client.isEmpty { client = spotify.client } }
+        Button("Connect Spotify") { spotify.signIn(client.trimmingCharacters(in: .whitespacesAndNewlines)) }.buttonStyle(Big(color: blue, text: .white))
+        Button("Open Spotify's developer page") { openURL(URL(string: "https://developer.spotify.com/dashboard")!) }.buttonStyle(Big(color: quiet, text: .white))
     }
 }
 /// The T-Embed's dial: drag around the ring to turn it, press the middle to press it. A press lasts as long as the finger does.

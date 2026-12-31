@@ -11,12 +11,12 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     static let picture = CBUUID(string: "7A0E0004-6C1B-4B8E-9C55-0B17C0DE0001")
 
-    @Published private(set) var state: State = .off { didSet { if state != .connected { screenPipe = nil; orders = []; sending = false; let go = holding; holding = nil; go?.invalidate(); buttons = 0; if typing != nil { typing = nil }; if screen.state != .off { screen.stop() } } } }
+    @Published private(set) var state: State = .off { didSet { if state != .connected { screenPipe = nil; orders = []; sending = false; let go = holding; holding = nil; go?.invalidate(); buttons = 0; if typing != nil { typing = nil }; beta.closed(); if screen.state != .off { screen.stop() } } } }
     @Published private(set) var orbitBattery: Int?
     /// What Orbit wants typed right now, while its keyboard is open.
     struct Typing: Equatable { enum Kind: UInt8 { case message = 1, password, town, name }; let kind: Kind, max: Int }
     @Published private(set) var typing: Typing?
-    let sensors: Sensors, screen = LiveScreen()
+    let sensors: Sensors, screen = LiveScreen(), beta = Beta()
     private var central: CBCentralManager?, orbit: CBPeripheral?, pipe: CBCharacteristic?, screenPipe: CBCharacteristic?, watching = false, retry: Timer?
     private var orders: [Data] = [], sending = false, buttons: UInt8 = 0, holding: Timer?
     private let store = UserDefaults.standard
@@ -26,6 +26,9 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         self.sensors = sensors
         super.init()
         sensors.send = { [weak self] in self?.write($0) }
+        beta.order = { [weak self] in self?.order($0) }
+        beta.room = { [weak self] in self?.orbit?.maximumWriteValueLength(for: .withoutResponse) ?? 20 }
+        beta.quick = { [weak self] m in guard let self, let orbit = self.orbit, let pipe = self.pipe, orbit.canSendWriteWithoutResponse else { return false }; orbit.writeValue(m, for: pipe, type: .withoutResponse); return true }
         if wanted { wake() }
     }
 
@@ -100,6 +103,7 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             let sum = Int(Int8(bitPattern: last[1])) + Int(Int8(bitPattern: d[1]))
             if abs(sum) <= 20 { orders[orders.count - 1][1] = UInt8(bitPattern: Int8(sum)); return next() }
         }
+        if [7, 11, 12].contains(d[0]) { orders.removeAll { $0[0] == d[0] && (d[0] != 11 || $0[1] == d[1]) } }  // only the newest of these counts
         orders.append(d); next()
     }
     private func next() {
@@ -110,6 +114,7 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         sending = true; orbit.writeValue(orders.removeFirst(), for: pipe, type: .withResponse)
     }
     func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) { if c.uuid == Self.input { sending = false; next() } }
+    func peripheralIsReady(toSendWriteWithoutResponse p: CBPeripheral) { beta.go() }
 
     func centralManagerDidUpdateState(_ c: CBCentralManager) {
         switch c.state {
@@ -159,6 +164,7 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         if error != nil { if state == .pairing { disconnect() }; return }
         if let v = c.value, v.count >= 2 { orbitBattery = v[0] <= 100 ? Int(v[0]) : nil; sensors.wants = v[1]; let t = v.count >= 4 ? Typing.Kind(rawValue: v[2]).map { Typing(kind: $0, max: Int(v[3])) } : nil; if t != typing { typing = t } }
         if state != .connected { state = .connected; p.setNotifyValue(true, for: c); let w = sensors.wants; sensors.start(); sensors.wants = w; if screenPipe == nil { screen.state = .old } else if watching { watch(true) } }
+        if let v = c.value { beta.status([UInt8](v)) }
     }
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
         if c.uuid == Self.picture, c.isNotifying, watching { ask(true) }
@@ -169,6 +175,7 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     func demo() {
         state = .connected; orbitBattery = 76; let a = CommandLine.arguments
         if let i = a.firstIndex(of: "-picture"), let p = CGDataProvider(filename: a[i + 1]) { screen.image = CGImage(pngDataProviderSource: p, decode: nil, shouldInterpolate: false, intent: .defaultIntent); screen.state = .live }
+        if let i = a.firstIndex(of: "-beta"), let k = UInt8(a[i + 1]).flatMap(Beta.See.init) { beta.demo(k) }
         if let i = a.firstIndex(of: "-type"), let k = UInt8(a[i + 1]).flatMap(Typing.Kind.init) { typing = Typing(kind: k, max: 56) }
     }
     #endif

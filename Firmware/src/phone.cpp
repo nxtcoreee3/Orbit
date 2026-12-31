@@ -1,4 +1,5 @@
 #include "phone.h"
+#include "weather.h"  // for plain()
 #include "clk.h"
 #include "hw.h"
 #include "screenpkt.h"
@@ -19,8 +20,11 @@ static PhoneGps g_; static PhoneMotion m_; static PhoneInfo i_;
 static volatile uint32_t gAt, mAt, iAt, anyAt; static volatile bool conn, closing; static volatile uint8_t wants; static uint8_t users;  // users: 1 = link, 2 = media
 static NimBLECharacteristic *out, *keys, *scr; static NimBLEHIDDevice* hid;
 
-static volatile uint8_t askKind, askMax;
-static void status() { if (!out) return; uint8_t b[4] = {(uint8_t)hw::battery().pct, wants, askKind, askMax}; out->setValue(b, 4); if (conn) out->notify(); }
+static volatile uint8_t askKind, askMax, seeWhat, aimLevel, aimShots, aimOn, gotPic, upState, upId; static volatile uint32_t upGot;
+static void status() {
+  if (!out) return; uint32_t g = upGot; uint8_t b[15] = {(uint8_t)hw::battery().pct, wants, askKind, askMax, seeWhat, aimLevel, aimShots, aimOn, gotPic, upState, upId, (uint8_t)g, (uint8_t)(g >> 8), (uint8_t)(g >> 16), (uint8_t)(g >> 24)};
+  out->setValue(b, sizeof b); if (conn) out->notify();
+}
 // ---- the live screen
 // An app asks for it with the message {4, 1}, also when it lost track and needs a full picture, and stops it with {4, 0}.
 // The UI hands over a copy of its picture whenever the last one has gone out. A task on the other core finds what changed and sends it,
@@ -41,20 +45,21 @@ static void feed(void*) {
   while (viewer != NOBODY && !closing) {
     if (who != viewer || fullOne) { who = viewer; fullOne = false; have = false; missed = true; }
     if (!hw::cfg.share) { uint8_t off[4] = {enc.number(), screenpkt::OFF, 0, 0}; sendTo(who, off, 4); while (!hw::cfg.share && viewer == who && !closing && !fullOne) vTaskDelay(pdMS_TO_TICKS(100)); have = false; missed = true; continue; }
-    if (!ready || millis() - last < 33) { vTaskDelay(pdMS_TO_TICKS(4)); continue; }
+    if (!ready || millis() - last < (seeWhat && seeWhat != SEE_SPOTIFY ? 500 : 33)) { vTaskDelay(pdMS_TO_TICKS(4)); continue; }
     last = millis(); int size = std::min(244, NimBLEDevice::getServer()->getPeerMTU(who) - 3);
     have = enc.picture(next, have ? shown : nullptr, W, H, size, [&](const uint8_t* d, int n) { return sendTo(who, d, n); });
     std::swap(next, shown); if (!have) missed = true; ready = false;
   }
   heap_caps_free(next); heap_caps_free(shown); next = shown = nullptr; ready = false; feeding = false; vTaskDelete(nullptr);
 }
+static void quick(uint16_t who) {  // short breaks between messages, long messages, and the faster radio mode where the phone has it
+  ble_gap_upd_params p = {}; p.itvl_min = 12; p.itvl_max = 24; p.supervision_timeout = 400; ble_gap_update_params(who, &p);
+  ble_gap_set_data_len(who, 251, 2120); ble_gap_set_prefered_le_phy(who, BLE_GAP_LE_PHY_2M_MASK, BLE_GAP_LE_PHY_2M_MASK, 0);
+}
 static void watch(ble_gap_conn_desc* c, bool on) {
   if (!on) { if (viewer == c->conn_handle) viewer = NOBODY; return; }
   if (!c->sec_state.encrypted) return;
-  if (viewer != c->conn_handle) {  // short breaks between messages, long messages, and the faster radio mode where the phone has it
-    ble_gap_upd_params p = {}; p.itvl_min = 12; p.itvl_max = 24; p.supervision_timeout = 400; ble_gap_update_params(c->conn_handle, &p);
-    ble_gap_set_data_len(c->conn_handle, 251, 2120); ble_gap_set_prefered_le_phy(c->conn_handle, BLE_GAP_LE_PHY_2M_MASK, BLE_GAP_LE_PHY_2M_MASK, 0);
-  }
+  if (viewer != c->conn_handle) quick(c->conn_handle);
   viewer = c->conn_handle; fullOne = true;
 }
 bool watched() { return feeding && viewer != NOBODY && hw::cfg.share; }
@@ -80,9 +85,59 @@ static void letters(const std::string& v) {
 void askText(uint8_t kind, uint8_t maxlen) { askKind = kind; askMax = maxlen; typedNews = 0; if (users && !closing) status(); }
 int typed(char* to, int size) { portENTER_CRITICAL(&mux); int k = typedNews; typedNews = 0; if (k) { strncpy(to, typed_, size - 1); to[size - 1] = 0; } portEXIT_CRITICAL(&mux); return k; }
 
+// ---- pictures from the phone
+// The status says what Orbit wants to see. The app answers with {7, state, zoom x 10, photos, seconds low, high} and sends JPEG pictures in pieces:
+// {8, number, where (16 bit), size of the whole picture (16 bit), data}. It sends the next picture once the status carries the number of the last one.
+// Three buffers: one fills up, one is complete, one is on the screen.
+enum { PIC_MAX = 48 * 1024 };
+static uint8_t *fill, *full, *onScreen; static int fullLen, lateLen; static volatile bool fresh_; static uint8_t fillNo; static uint16_t sender = NOBODY; static uint32_t senderAt; static Seen seen_;
+static bool mine(uint16_t who) { uint32_t now = millis(); if (sender != who && sender != NOBODY && now - senderAt < 3000) return false; if (sender != who) { sender = who; quick(who); } senderAt = now; return true; }  // one phone at a time
+static void piece(const uint8_t* d, int n) {
+  static int have = -1; int at = d[2] | d[3] << 8, size = d[4] | d[5] << 8; n -= 6; if (!fill) return;
+  if (!at) { have = 0; fillNo = d[1]; portENTER_CRITICAL(&mux); lateLen = 0; portEXIT_CRITICAL(&mux); }
+  if (have < 0 || at != have || d[1] != fillNo || size > PIC_MAX || at + n > size) { have = -1; return; }  // a piece is missing: wait for the next picture
+  memcpy(fill + at, d + 6, n); have += n; if (have < size) return;
+  have = -1; bool took = false; portENTER_CRITICAL(&mux); if (fresh_) lateLen = size; else { std::swap(fill, full); fullLen = size; fresh_ = took = true; } portEXIT_CRITICAL(&mux);
+  if (took) { gotPic = fillNo; status(); }
+}
+const uint8_t* newPicture(int& size) {
+  if (!fresh_) return nullptr; bool took = false; portENTER_CRITICAL(&mux); std::swap(full, onScreen); size = fullLen; fresh_ = false;
+  if (lateLen) { std::swap(fill, full); fullLen = lateLen; lateLen = 0; fresh_ = took = true; } portEXIT_CRITICAL(&mux);
+  if (took) { gotPic = fillNo; status(); } return onScreen;
+}
+
+// ---- songs from the phone or the website
+// {9, id, size (32 bit), name} offers a song, size 0 cancels it. {10, id, where (32 bit), data} carries it. The status answers with the state, the id and how
+// much has arrived in one piece. A piece that does not fit there is dropped, and the sender starts again from that place when it sees no progress.
+enum { RING = 65536 };
+static uint8_t* ring; static Upload up_; static volatile bool upNew; static uint32_t upAt;
+static void offer(const uint8_t* d, int n) {
+  uint32_t size = d[2] | d[3] << 8 | d[4] << 16 | (uint32_t)d[5] << 24; if (d[1] == upId && size == up_.size && upState && !up_.gone) { status(); return; }  // asked again because the answer got lost
+  portENTER_CRITICAL(&mux); if (!size) { if (d[1] == upId) up_.gone = true; } else { up_ = Upload(); up_.size = size; int k = std::min<int>(n - 6, sizeof up_.name - 1); memcpy(up_.name, d + 6, k); up_.name[k] = 0; upId = d[1]; upGot = 0; upState = UP_NONE; upNew = true; } portEXIT_CRITICAL(&mux); upAt = millis();
+}
+static void chunk(const uint8_t* d, int n) {
+  uint32_t at = d[2] | d[3] << 8 | d[4] << 16 | (uint32_t)d[5] << 24; n -= 6; upAt = millis(); if (d[1] != upId || upState != UP_READY || !ring) return;
+  if (at != upGot || at + n > up_.size || at + n - up_.taken > RING) { static uint32_t told; if (millis() - told > 150) { told = millis(); status(); } return; }
+  for (int i = 0; i < n; ) { int p = (at + i) % RING, k = std::min(n - i, RING - p); memcpy(ring + p, d + 6 + i, k); i += k; }
+  uint32_t was = upGot; upGot = at + n; up_.got = at + n; if (was / 4096 != upGot / 4096 || upGot == up_.size) status();
+}
+bool offered(Upload& u) { if (!upNew) return false; portENTER_CRITICAL(&mux); upNew = false; u = up_; portEXIT_CRITICAL(&mux); return true; }
+void upload(uint8_t s) { if (s == UP_READY && !ring) s = UP_FAILED; upState = s; upAt = millis(); if (users && !closing) status(); }
+int songData(uint8_t* to, int n) { uint32_t have = upGot - up_.taken; n = std::min<uint32_t>(n, have); for (int i = 0; i < n; ) { int p = (up_.taken + i) % RING, k = std::min(n - i, RING - p); memcpy(to + i, ring + p, k); i += k; } up_.taken += n; return n; }
+static Tune tune_;
+static void spotify(const uint8_t* d, int n) {
+  if (d[0] == 11) { std::string s = weather::plain((const char*)d + 2, n - 2); portENTER_CRITICAL(&mux); char* to = d[1] ? tune_.artist : tune_.title; strncpy(to, s.c_str(), 71); to[71] = 0; tune_.n++; portEXIT_CRITICAL(&mux); return; }
+  portENTER_CRITICAL(&mux); tune_.state = d[1]; tune_.playing = d[2]; tune_.volume = d[3]; tune_.pos = d[4] | d[5] << 8; tune_.len = d[6] | d[7] << 8; tune_.at = millis(); portEXIT_CRITICAL(&mux);
+}
+void see(uint8_t what) {
+  if (what && !fill) for (uint8_t** b : {&fill, &full, &onScreen}) if (!*b) *b = (uint8_t*)heap_caps_malloc(PIC_MAX, MALLOC_CAP_SPIRAM);  // kept, there is plenty of this memory
+  portENTER_CRITICAL(&mux); seen_ = Seen(); tune_ = Tune(); fresh_ = false; lateLen = 0; portEXIT_CRITICAL(&mux); sender = NOBODY; aimLevel = aimShots = aimOn = 0; upState = 0; upNew = false; if (what == SEE_SONGS && !ring) ring = (uint8_t*)heap_caps_malloc(RING, MALLOC_CAP_SPIRAM); seeWhat = fill && full && onScreen ? what : 0; if (users && !closing) status();
+}
+void aim(uint8_t level, uint8_t shots, uint8_t on) { if (level == aimLevel && shots == aimShots && on == aimOn) return; aimLevel = level; aimShots = shots; aimOn = on; if (users && !closing) status(); }
+
 struct Srv : NimBLEServerCallbacks {
   void onConnect(NimBLEServer*) override { conn = true; }  // service() keeps Orbit findable until the app itself is linked
-  void onDisconnect(NimBLEServer*, ble_gap_conn_desc* c) override { if (viewer == c->conn_handle) viewer = NOBODY; }
+  void onDisconnect(NimBLEServer*, ble_gap_conn_desc* c) override { if (viewer == c->conn_handle) viewer = NOBODY; if (sender == c->conn_handle) sender = NOBODY; }
   void onDisconnect(NimBLEServer* s) override { conn = s->getConnectedCount() > 0; anyAt = 0; gAt = 0; if (!closing) NimBLEDevice::startAdvertising(); }
 };
 struct Rx : NimBLECharacteristicCallbacks {
@@ -90,6 +145,11 @@ struct Rx : NimBLECharacteristicCallbacks {
     std::string v = c->getValue(); uint32_t now = millis() | 1; if (v.size() >= 2 && v[0] == 4) { watch(d, v[1]); return; }
     if (v.size() >= 3 && v[0] == 5) { if (viewer == d->conn_handle && hw::cfg.share) hw::remote((int8_t)v[1], v[2]); return; }  // {5, steps, buttons}: only from the app that shows this screen
     if (v.size() >= 2 && v[0] == 6) { letters(v); return; }
+    if (v.size() >= 6 && v[0] == 7) { if (!seeWhat || !mine(d->conn_handle)) return; Seen s; s.state = v[1]; s.zoom = (uint8_t)v[2] / 10.f; s.photos = v[3]; s.seconds = (uint8_t)v[4] | (uint8_t)v[5] << 8; s.at = now; portENTER_CRITICAL(&mux); seen_ = s; portEXIT_CRITICAL(&mux); anyAt = now; return; }
+    if (v.size() >= 7 && v[0] == 8) { if (seeWhat && mine(d->conn_handle)) piece((const uint8_t*)v.data(), v.size()); return; }
+    if (v.size() >= 6 && v[0] == 9) { if (seeWhat == SEE_SONGS && mine(d->conn_handle)) offer((const uint8_t*)v.data(), v.size()); anyAt = now; return; }
+    if (v.size() >= 7 && v[0] == 10) { if (seeWhat == SEE_SONGS && mine(d->conn_handle)) chunk((const uint8_t*)v.data(), v.size()); anyAt = now; return; }
+    if ((v.size() >= 2 && v[0] == 11) || (v.size() >= 8 && v[0] == 12)) { if (seeWhat == SEE_SPOTIFY && mine(d->conn_handle)) spotify((const uint8_t*)v.data(), v.size()); anyAt = now; return; }
     portENTER_CRITICAL(&mux); int k = phonepkt::parse((const uint8_t*)v.data(), v.size(), g_, m_, i_); portEXIT_CRITICAL(&mux);
     if (k == 1) gAt = now; if (k == 2) mAt = now; if (k == 3) iAt = now; if (k) anyAt = now;
   }
@@ -131,6 +191,9 @@ bool fresh() { return linked() && gAt && millis() - gAt < 6000; }
 PhoneGps gps() { COPY(PhoneGps, g_); }
 PhoneMotion motion() { COPY(PhoneMotion, m_); }
 PhoneInfo info() { COPY(PhoneInfo, i_); }
+Seen seen() { COPY(Seen, seen_); }
+Tune tune() { COPY(Tune, tune_); }
+Upload uploading() { if (upState == UP_READY && millis() - upAt > 12000) up_.gone = true; COPY(Upload, up_); }
 uint32_t motionAge() { return mAt ? millis() - mAt : 999999; }
 void want(uint8_t bit, bool on) { wants = on ? wants | bit : wants & ~bit; if (users) status(); }
 void service() {

@@ -42,6 +42,7 @@
 #define H 170
 #define LEDS 8
 #define AUDIO_RATE 16000
+#define ORBIT_VERSION "1.1.1"
 
 typedef uint32_t Col;  // always RGB888; LovyanGFX reads uint32_t as 24-bit colour
 
@@ -56,19 +57,22 @@ class Lcd : public lgfx::LGFX_Device {
 struct Settings {
   uint8_t bright = 200, volume = 6;  // volume 0..10
   bool leds = true, mph = false, onboarded = false, phone = false;  // phone = keep the phone link on
-  uint32_t seen = 0;                 // which programs already showed their card
+  uint64_t seen = 0;                 // which programs already showed their card
   uint8_t lightFx = 0;               // 0 = menu default; else a Light Show effect (1-based) that stays on everywhere
   uint8_t lightBri = 10;             // 1..10 overall brightness of the ambient light effect
   float lightHue = .5f;              // colour for the Colour-picker effect
   bool aod = true;                   // screen saver / always-on display when idle
   bool share = true;                 // the phone apps and the website may show this screen
   bool still = false;                // static mode: models hold still, no effects, only what changed is redrawn
+  bool dev = false;                  // Developer Options: shows the category Beta Projects
 };
 
 struct In { int turn = 0; bool click = false, back = false, hold = false; };  // hold = help, from the USB console only
 struct Battery { bool ok = false; int pct = 0, mv = 0, ma = 0; };
 
 namespace hw {
+// The screen and the SD card share their wires. A task that reads the card while the UI runs holds this for every access.
+struct Bus { Bus(); ~Bus(); Bus(const Bus&) = delete; };
 extern Lcd lcd;
 extern LGFX_Sprite cv;
 extern Settings cfg;
@@ -89,6 +93,8 @@ void ledShow();
 // speaker
 void spkWrite(const int16_t* mono, size_t n, bool block);
 void tick(int hz, int ms = 8);
+void spkMusic(bool on);         // iPod Mode has the speaker to itself, with a longer buffer and no clicks from the dial
+void spkRate(int hz);           // only while it does
 void quiet();
 extern uint32_t lightsAt;  // when the dial was last held to switch the light ring
 void toggleLights();

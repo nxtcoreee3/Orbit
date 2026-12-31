@@ -10,13 +10,33 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94a7 7 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.48-.41h-3.84a.5.5 0 0 0-.48.41l-.36 2.54a7 7 0 0 0-1.62.94l-2.39-.96a.5.5 0 0 0-.59.22L2.74 8.87a.5.5 0 0 0 .12.61l2.03 1.58a7 7 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32c.12.22.37.3.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg></button>
+<dialog id="settings" aria-labelledby="settings-title">
+  <h1 id="settings-title">Settings</h1>
+  <div class="card">
+    <h2>Spotify Remote</h2><p id="spot-text" role="status"></p>
+    <div id="key" hidden>
+      <ol><li>Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify's developer page</a>, sign in and create an app. Choose Web API.</li><li>As redirect address, enter <code id="back"></code></li><li>Copy the Client ID of your app and paste it here.</li></ol>
+      <label for="client">Client ID</label><input id="client" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="64">
+    </div>
+    <button id="spot-go"></button>
+  </div>
+  <div class="card"><h2>Credits</h2><p class="who"><b>nxtcoreee3</b>Creator</p><p class="who"><b>Claude</b>AI developer</p><p class="who"><b>Orbit</b>Open source under the MIT licence. <a href="https://github.com/nxtcoreee3/Orbit">See it on GitHub</a></p></div>
+  <form method="dialog"><button class="quiet">Done</button></form>
+</dialog>
 <main>
   <canvas id="planet" aria-hidden="true"></canvas>
   <div role="status"><h1 id="title">Connect to Orbit</h1><p id="detail"></p></div>
   <button id="go">Connect</button>
   <a id="get" class="cta" href="#apps" hidden></a>
   <p id="error" role="alert"></p>
-  <div id="feed" hidden>
+  <div id="beta" class="card" hidden>
+    <h2 id="beta-title"></h2><p id="beta-text" role="status"></p>
+    <progress id="beta-bar" max="1" value="0" hidden></progress>
+    <input type="file" id="songs" accept=".mp3,.wav,audio/mpeg,audio/wav" multiple hidden>
+    <button id="beta-go"></button>
+  </div>
+  <div id="feed" class="card" hidden>
     <h2>Live screen</h2><p id="feed-text"></p>
     <div id="view" hidden><canvas id="screen" width="320" height="170" role="img" aria-label="The screen of your T-Embed"></canvas></div>
     <div class="row"><button id="watch"></button><button id="full" hidden>Full screen</button><button id="save" hidden>Save picture</button></div>
@@ -29,6 +49,7 @@
     <h2>How to connect</h2>
     <ol><li>On your T-Embed, open Orbit and choose Phone Link. No Orbit yet? <a href="flash.html">Install it from your browser</a>.</li><li>Tap Connect on this page or in the app. On this page, pick Orbit from the list.</li><li>Allow pairing, location and motion when your phone asks.</li></ol>
     <p>Then open Speedometer, GPS Explorer or Motion Lab on the T-Embed. They use your phone by themselves. Tap Show live screen to see the T-Embed's screen here.</p>
+    <p>iPod Mode, Screen Mirror and Spotify Remote are in Beta Projects. Turn on Developer Options in Orbit's Settings to see them. When you open one, its button appears on this page.</p>
   </section>
   <section>
     <h2>Install or update Orbit</h2>
@@ -47,10 +68,12 @@
       <ol><li>On a computer, download the IPA and install <a href="https://sideloadly.io">Sideloadly</a> or <a href="https://altstore.io">AltStore</a>.</li><li>Connect your iPhone, choose the IPA in the tool and sign in with your Apple Account.</li><li>If your iPhone asks, turn on Developer Mode under Settings, Privacy &amp; Security, and trust your account under Settings, General, VPN &amp; Device Management.</li></ol>
       <p>With a free Apple Account, refresh the app in the same tool every 7 days.</p></details>
   </section>
-  <section><p class="small">Your data goes straight to your T-Embed over Bluetooth. This page does not store it or send it anywhere else. Orbit is open source: <a href="https://github.com/nxtcoreee3/Orbit">see the code on GitHub</a>.</p></section>
+  <section><p class="small">Your data goes straight to your T-Embed over Bluetooth. This page does not store it or send it anywhere else. Only Spotify Remote talks to Spotify, and that sign-in stays in this browser. Orbit is open source: <a href="https://github.com/nxtcoreee3/Orbit">see the code on GitHub</a>.</p></section>
 </main>
 <script type="module">
 import {Link} from './link.js';
+import {Mirror, possible} from './mirror.js';
+import {Spotify, back} from './spotify.js';
 const $ = id => document.getElementById(id), apple = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const words = {
   off: ['Connect to Orbit', "Give your T-Embed your phone's GPS, compass and motion sensors."],
@@ -61,7 +84,7 @@ const words = {
 };
 const link = new Link(() => draw()), mph = /-(US|GB|LR|MM)$/.test(navigator.language);
 function draw() {
-  drawFeed();
+  drawFeed(); drawBeta(); drawSettings();
   const no = !Link.supported, [title, detail] = no ? (apple ? ['Use the iPhone app', 'Safari cannot use Bluetooth, so this page cannot reach your T-Embed. The Orbit Link app for iPhone can.'] : ['This browser has no Bluetooth', 'Open this page in Chrome on an Android phone or a computer, or install the app below.']) : words[link.state];
   if ($('title').textContent !== title) $('title').textContent = title; if ($('detail').textContent !== detail) $('detail').textContent = detail;
   const own = no && (apple ? 'ipa' : /Android/.test(navigator.userAgent) ? 'apk' : ''); $('get').hidden = !own;
@@ -82,6 +105,39 @@ function drawFeed() {
   if ($('feed-text').textContent !== notes[f]) $('feed-text').textContent = notes[f]; $('view').hidden = !live; $('full').hidden = !live || !document.fullscreenEnabled; $('save').hidden = !live;
   $('watch').hidden = f === 'old'; $('watch').textContent = f === 'off' ? 'Show live screen' : 'Stop';
 }
+// Beta Projects. The card is there while the program is open on Orbit.
+let mirror = null; const spotify = new Spotify({tell: (k, m) => link.tell(k, m), cover: j => sendCover(j), changed: () => draw()}); $('back').textContent = back(); $('client').value = spotify.client;
+let cover = null, tries = 0; const sendCover = j => { cover = j; tries = 0; };
+setInterval(() => { if (!cover || !link.pictureWanted) return; if (tries && link.outbox.arrived || tries >= 5) cover = null; else { tries++; link.picture(cover); } }, 150);
+link.opened = see => { mirror?.stop(); cover = null; if (see === 'spotify') spotify.start(); else spotify.stop(); if (see === 'screen' && !possible()) link.report(3); };
+link.pressed = () => { if (link.see === 'spotify') spotify.order(link.on, link.level); };
+const problems = {3: 'There is no SD card in your T-Embed.', 4: 'The SD card in your T-Embed is full.', 5: 'That file is not an MP3 or WAV file Orbit can play.', 6: 'The song could not be saved. Try again.', 100: 'Your T-Embed did not answer. Try again.', 101: 'iPod Mode was closed before the song was finished.'};
+const put = (id, s) => { if ($(id).textContent !== s) $(id).textContent = s; };
+function drawBeta() {
+  const see = link.see, box = link.outbox, sending = box.songs.length > 0; $('beta').hidden = !see; if (!see) return; $('beta-bar').hidden = see !== 'songs' || !sending; $('beta-go').hidden = see === 'camera' || (see === 'spotify' && spotify.signedIn) || (see === 'screen' && !possible());
+  if (see === 'camera') { put('beta-title', 'Phone Camera'); put('beta-text', 'This one needs the Orbit Link app on your phone. You can get it below.'); }
+  else if (see === 'screen') { put('beta-title', 'Screen Mirror'); put('beta-text', possible() ? 'Choose a window, a tab or the whole screen. Your T-Embed shows everything in it.' : 'This works on a computer, or in the Orbit Link app for Android.'); put('beta-go', mirror ? 'Stop sharing' : 'Share screen'); }
+  else if (see === 'songs') {
+    $('beta-bar').value = box.progress; put('beta-title', 'Add music'); const more = box.songs.length - 1;
+    put('beta-text', sending ? `Sending ${box.songs[0].name}${more ? `. ${more} more to go.` : '.'}` : box.problem ? problems[box.problem] : box.saved ? (box.saved === 1 ? 'The song is' : box.saved + ' songs are') + ' on your T-Embed.' : 'MP3 and WAV files go to the SD card in your T-Embed. A song takes a minute or two over Bluetooth.'); put('beta-go', sending ? 'Cancel' : 'Choose songs');
+  } else { put('beta-title', 'Spotify Remote'); put('beta-text', spotify.signedIn ? 'Connected. Your T-Embed shows what is playing and controls it.' : 'Connect Spotify once in Settings, the gear at the top.'); put('beta-go', 'Connect in Settings'); }
+}
+function drawSettings() {
+  const key = !spotify.signedIn; $('key').hidden = !key; put('spot-go', key ? 'Connect Spotify' : 'Disconnect Spotify');
+  put('spot-text', spotify.error || (key ? 'Shows on your T-Embed what is playing and controls it. Spotify wants everybody to use a key of their own. It needs Spotify Premium and takes a few minutes, once.' : 'Connected. Open Spotify Remote in Beta Projects on your T-Embed. The sound stays where Spotify plays.'));
+}
+$('gear').onclick = () => $('settings').showModal();
+$('spot-go').onclick = () => {
+  if (spotify.signedIn) return spotify.signOut(); const id = $('client').value.trim(); if (!/^[0-9a-zA-Z]{20,64}$/.test(id)) { spotify.error = 'Paste the Client ID first.'; $('client').focus(); return draw(); } spotify.signIn(id);
+};
+$('beta-go').onclick = async () => {
+  if (link.see === 'songs') { if (link.outbox.songs.length) link.cancelSongs(); else $('songs').click(); }
+  else if (link.see === 'screen') {
+    if (mirror) return mirror.stop(); const m = new Mirror(link, () => { if (mirror === m) mirror = null; link.report(0); draw(); });
+    try { await m.start(); if (link.see !== 'screen') return m.stop(); mirror = m; link.report(1); } catch { m.stop(); link.report(2); } draw();
+  } else if (link.see === 'spotify') $('settings').showModal();
+};
+$('songs').onchange = () => { link.addSongs([...$('songs').files]); $('songs').value = ''; draw(); };
 $('watch').onclick = () => link.watch(link.feed === 'off');
 $('full').onclick = async () => { await $('view').requestFullscreen(); screen.orientation?.lock?.('landscape').catch(() => {}); };
 $('save').onclick = () => $('screen').toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'orbit-screen.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); });

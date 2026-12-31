@@ -56,6 +56,9 @@ Lcd lcd;
 LGFX_Sprite cv(&lcd);
 static LGFX_Sprite back(&lcd);   // second copy in PSRAM, transferred by DMA while the next frame is drawn
 static bool haveBack = false;
+static SemaphoreHandle_t wires;
+Bus::Bus() { xSemaphoreTakeRecursive(wires, portMAX_DELAY); lcd.waitDMA(); }
+Bus::~Bus() { xSemaphoreGiveRecursive(wires); }
 Settings cfg;
 bool sdOk = false;
 int remoteLaunch = -1;
@@ -70,7 +73,8 @@ static bool shotPending = false;
 static void readButtons(void*);
 static void IRAM_ATTR encIsr() { enc.tick(); }
 
-static void spkBegin() {
+static volatile bool music = false;
+static void spkBegin(int bufs = 6, int len = 256) {
   i2s_config_t c = {};
   c.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX);
   c.sample_rate = AUDIO_RATE;
@@ -78,7 +82,7 @@ static void spkBegin() {
   c.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
   c.communication_format = I2S_COMM_FORMAT_STAND_I2S;
   c.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
-  c.dma_buf_count = 6; c.dma_buf_len = 256;
+  c.dma_buf_count = bufs; c.dma_buf_len = len;
   c.tx_desc_auto_clear = true;
   i2s_driver_install(I2S_NUM_1, &c, 0, nullptr);
   i2s_pin_config_t p = {};
@@ -102,12 +106,14 @@ void spkWrite(const int16_t* m, size_t n, bool block) {
   }
 }
 void tick(int hz, int ms) {
-  if (!cfg.volume) return;
+  if (!cfg.volume || music) return;
   static int16_t b[1024];
   int n = min(AUDIO_RATE * ms / 1000, 1024);
   for (int i = 0; i < n; i++) b[i] = sinf(i * 6.2832f * hz / AUDIO_RATE) * 7000 * (1.f - (float)i / n);
   spkWrite(b, n, false);
 }
+void spkMusic(bool on) { if (on == music) return; music = true; i2s_driver_uninstall(I2S_NUM_1); if (on) spkBegin(8, 512); else spkBegin(); music = on; }
+void spkRate(int hz) { i2s_set_clk(I2S_NUM_1, hz, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_STEREO); }
 void quiet() { i2s_zero_dma_buffer(I2S_NUM_1); }
 
 bool micBegin() {
@@ -122,6 +128,7 @@ void micEnd() { i2s_driver_uninstall(I2S_NUM_0); }
 void setBright(uint8_t b) { lcd.setBrightness(b); }
 
 void flush() {
+  xSemaphoreTakeRecursive(wires, portMAX_DELAY); struct Give { ~Give() { xSemaphoreGiveRecursive(wires); } } give;
   if (haveBack) {
     static bool sent = false;                                   // `back` holds what the screen shows
     int y0 = 0, y1 = H - 1;
@@ -147,7 +154,7 @@ void flush() {
 void save() {
   prefs.putUChar("bri", cfg.bright); prefs.putUChar("vol", cfg.volume);
   prefs.putBool("led", cfg.leds); prefs.putBool("mph", cfg.mph);
-  prefs.putBool("onb", cfg.onboarded); prefs.putUInt("seen2", cfg.seen); prefs.putBool("phone", cfg.phone);
+  prefs.putBool("onb", cfg.onboarded); prefs.putUInt("seen2", cfg.seen); prefs.putUInt("seen3", cfg.seen >> 32); prefs.putBool("dev", cfg.dev); prefs.putBool("phone", cfg.phone);
   prefs.putUChar("lfx", cfg.lightFx); prefs.putUChar("lbri", cfg.lightBri); prefs.putFloat("lhue", cfg.lightHue); prefs.putBool("aod", cfg.aod); prefs.putBool("still", cfg.still); prefs.putBool("share", cfg.share);
 }
 
@@ -159,6 +166,7 @@ bool sdBegin() {
 }
 
 void begin() {
+  wires = xSemaphoreCreateRecursiveMutex();
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);
   pinMode(PIN_PWR, OUTPUT); digitalWrite(PIN_PWR, HIGH);
@@ -173,7 +181,7 @@ void begin() {
   prefs.begin("orbit", false);
   cfg.bright = prefs.getUChar("bri", 200); cfg.volume = prefs.getUChar("vol", 6);
   cfg.leds = prefs.getBool("led", true); cfg.mph = prefs.getBool("mph", false);
-  cfg.onboarded = prefs.getBool("onb", false); cfg.seen = prefs.getUInt("seen2", 0); cfg.phone = prefs.getBool("phone", false);
+  cfg.onboarded = prefs.getBool("onb", false); cfg.seen = prefs.getUInt("seen2", 0) | (uint64_t)prefs.getUInt("seen3", 0) << 32; cfg.dev = prefs.getBool("dev", false); cfg.phone = prefs.getBool("phone", false);
   cfg.lightFx = prefs.getUChar("lfx", 0); cfg.lightBri = prefs.getUChar("lbri", 10); cfg.lightHue = prefs.getFloat("lhue", .5f); cfg.aod = prefs.getBool("aod", true); cfg.still = prefs.getBool("still", false); cfg.share = prefs.getBool("share", true);
 
   SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI);  // before the LCD: this resets the SPI block

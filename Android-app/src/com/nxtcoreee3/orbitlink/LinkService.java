@@ -28,6 +28,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -35,9 +36,13 @@ import android.os.Looper;
 import android.os.ParcelUuid;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -52,7 +57,7 @@ public final class LinkService extends Service {
     enum State { OFF, BLUETOOTH_OFF, SEARCHING, CONNECTING, PAIRING, CONNECTED, NEEDS_FORGET }
     static final UUID SERVICE = UUID.fromString("7a0e0001-6c1b-4b8e-9c55-0b17c0de0001"), INPUT = UUID.fromString("7a0e0002-6c1b-4b8e-9c55-0b17c0de0001"),
             OUTPUT = UUID.fromString("7a0e0003-6c1b-4b8e-9c55-0b17c0de0001"), SCREEN = UUID.fromString("7a0e0004-6c1b-4b8e-9c55-0b17c0de0001"), NOTIFY = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
-    static final String STOP = "stop", CHANGED = "changed";
+    static final String STOP = "stop", CHANGED = "changed", MIRROR = "mirror";
 
     // What the screen shows
     static State state = State.OFF;
@@ -63,6 +68,11 @@ public final class LinkService extends Service {
     static final Screen screen = new Screen();
     /** What Orbit wants typed: 0 nothing, 1 a message, 2 a WiFi password, 3 a town, 4 a name. And how long it may be. */
     static int typeKind, typeMax;
+    /** Which Beta Project is open on Orbit, and what its dial asks for: see aim() in Firmware/src/phone.h. */
+    static final int NOTHING = 0, CAMERA = 1, SCREEN_SHARE = 2, SONGS = 3, SPOTIFY = 4;
+    static int see, level, on;
+    interface Aim { void changed(boolean pressed); }
+    static Aim onAim;
     private static LinkService running;
     private static boolean watching;
 
@@ -80,6 +90,12 @@ public final class LinkService extends Service {
     private boolean wanted, writing, refreshed;
     private int wants, refused;
     private long wroteAt, wait = 1000;
+    private final Outbox outbox = new Outbox();
+    private int presses, askedRoom;
+    private long reportedAt;
+    private byte[] report = {7, 0, 10, 0, 0, 0}, cover;
+    private int coverTries;
+    private Mirror mirror;
 
     static SharedPreferences store(Context c) { return c.getSharedPreferences("link", MODE_PRIVATE); }
     static boolean has(Context c, String permission) { return c.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED; }
@@ -106,8 +122,9 @@ public final class LinkService extends Service {
 
     @Override public int onStartCommand(Intent i, int flags, int id) {
         String action = i == null ? null : i.getAction();
-        boolean on = foreground();
-        if (STOP.equals(action) || !on || !allowed(this) || adapter == null) { quit(); return START_NOT_STICKY; }
+        boolean share = MIRROR.equals(action), on = foreground(share || mirror != null);
+        if (STOP.equals(action) || (!on && !share) || !allowed(this) || adapter == null) { quit(); return START_NOT_STICKY; }
+        if (share) { if (on) startMirror(i); else report(2, 1, 0, 0); return START_STICKY; }
         if (CHANGED.equals(action) && wanted) { if (state == State.CONNECTED) startSensors(); return START_STICKY; }
         if (!wanted) { wanted = true; refused = 0; wait = 1000; look(); }
         return START_STICKY;
@@ -120,11 +137,11 @@ public final class LinkService extends Service {
     private void quit() { wanted = false; close(); set(State.OFF); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); }
 
     // ---- the notification that keeps the link alive in the background
-    private boolean foreground() {
+    private boolean foreground(boolean sharing) {
         Notification n = notification();
         try {
             if (Build.VERSION.SDK_INT < 29) { startForeground(1, n); return true; }
-            int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
+            int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE | (sharing ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION : 0);
             if (mayLocate(this)) try { startForeground(1, n, type | ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION); return true; } catch (RuntimeException ignored) { }  // restarted by Android in the background
             startForeground(1, n, type);
             return true;
@@ -169,7 +186,7 @@ public final class LinkService extends Service {
         closeGatt();
         gatt = d.connectGatt(this, patient, callbacks, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, main);
     }
-    private void closeGatt() { BluetoothGatt g = gatt; gatt = null; pipe = status = picture = null; feed = Feed.OFF; screen.reset(); if (g != null) { g.disconnect(); g.close(); } }
+    private void closeGatt() { BluetoothGatt g = gatt; gatt = null; pipe = status = picture = null; feed = Feed.OFF; screen.reset(); project(NOTHING); outbox.reset(); askedRoom = 0; if (g != null) { g.disconnect(); g.close(); } }
     private void close() {
         stopScan(); main.removeCallbacks(again); closeGatt(); sensors.stop(); queue.clear(); orders.clear(); buttons = 0; typeKind = 0; writing = false; orbitBattery = -1; wants = 0; main.removeCallbacks(holding);
         if (awake.isHeld()) awake.release();
@@ -218,6 +235,7 @@ public final class LinkService extends Service {
             set(State.PAIRING);
             if (g.getDevice().getBondState() == BluetoothDevice.BOND_BONDED) ask(); else if (!g.getDevice().createBond()) ask();
         }
+        @Override public void onMtuChanged(BluetoothGatt g, int mtu, int result) { if (g == gatt && result == BluetoothGatt.GATT_SUCCESS) { outbox.room = Math.max(20, Math.min(244, mtu - 3)); drainIfIdle(); } }
         @Override public void onServiceChanged(BluetoothGatt g) { if (g == gatt) g.discoverServices(); }
         @Override public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] v, int result) { read(g, v, result); }
         @SuppressWarnings("deprecation") @Override public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic c, int result) { if (Build.VERSION.SDK_INT < 33) read(g, c.getValue(), result); }
@@ -271,7 +289,7 @@ public final class LinkService extends Service {
         }
     };
     private void ask(boolean on) { send(4, new byte[]{4, (byte) (on ? 1 : 0)}); }
-    private void pace() { if (gatt != null) gatt.requestConnectionPriority(watching || (wants & 2) != 0 ? BluetoothGatt.CONNECTION_PRIORITY_HIGH : BluetoothGatt.CONNECTION_PRIORITY_BALANCED); }
+    private void pace() { if (gatt != null) gatt.requestConnectionPriority(watching || see != NOTHING || (wants & 2) != 0 ? BluetoothGatt.CONNECTION_PRIORITY_HIGH : BluetoothGatt.CONNECTION_PRIORITY_BALANCED); }
     private void arrived(BluetoothGattCharacteristic c, byte[] v) {
         if (!SCREEN.equals(c.getUuid())) { news(v); return; }
         if (!watching) return;
@@ -289,7 +307,66 @@ public final class LinkService extends Service {
         orbitBattery = (v[0] & 255) <= 100 ? v[0] : -1;
         typeKind = v.length >= 4 ? v[2] : 0; typeMax = v.length >= 4 ? v[3] & 255 : 0;
         if (v[1] != wants) { wants = v[1]; sensors.want(wants); pace(); }
+        int what = v.length >= 15 ? v[4] : NOTHING, shots = v.length >= 15 ? v[6] & 255 : 0;
+        if (v.length >= 15) { level = v[5] & 255; on = v[7] & 255; outbox.status(v, SystemClock.elapsedRealtime()); }
+        boolean pressed = what == see && shots != presses; presses = shots;
+        if (what != see) project(what);
+        if (pressed && see == SPOTIFY && spotify != null) spotify.order(on, level);
+        if (see != NOTHING && onAim != null) onAim.changed(pressed);
         if (onChange != null) onChange.run();
+    }
+
+    // ---- Beta Projects: pictures, songs and Spotify
+    private void project(int what) {
+        if (what == see) return; if (see == SPOTIFY && spotify != null) spotify.stop(); if (mirror != null) mirror.stop();
+        if (see == SONGS) outbox.cancel(Outbox.CLOSED); see = what; report = new byte[]{7, 0, 10, 0, 0, 0}; cover = null; reportedAt = 0; outbox.forget(); outbox.problem = 0; outbox.saved = 0; pace(); main.removeCallbacks(pump); if (what == NOTHING) return;
+        main.post(pump); if (what == SPOTIFY) spotify(this).start();
+    }
+    private final Runnable pump = new Runnable() {
+        @Override public void run() {
+            if (see == NOTHING || gatt == null) return; long now = SystemClock.elapsedRealtime(); main.postDelayed(this, 40);
+            if (outbox.room == 20 && askedRoom < 200 && askedRoom++ % 25 == 0 && !writing) gatt.requestMtu(247);  // long messages are ten times faster
+            if ((see == CAMERA || see == SCREEN_SHARE) && now - reportedAt > 1000) { reportedAt = now; send(7, report); }
+            if (cover != null && outbox.free(now)) { if (coverTries > 0 && outbox.arrived() || coverTries >= 5) cover = null; else { coverTries++; outbox.picture(cover); } }
+            drainIfIdle();
+        }
+    };
+    private void drainIfIdle() { if (!writing || SystemClock.elapsedRealtime() - wroteAt > 2000) drain(); }
+    /** 0 waits for a tap in the app, 1 live, 2 not allowed, 3 not possible here. */
+    static void report(int state, float zoom, int photos, int seconds) {
+        LinkService s = running; if (s == null || see == NOTHING) return; byte[] m = {7, (byte) state, (byte) Math.min(255, Math.round(zoom * 10)), (byte) photos, (byte) seconds, (byte) (seconds >> 8)};
+        if (Arrays.equals(m, s.report)) return; s.report = m; s.reportedAt = SystemClock.elapsedRealtime(); s.send(7, m);
+    }
+    static boolean pictureWanted() { return running != null && see != NOTHING && running.outbox.free(SystemClock.elapsedRealtime()); }
+    static void picture(byte[] jpeg) { LinkService s = running; if (s != null && (see == CAMERA || see == SCREEN_SHARE)) { s.outbox.picture(jpeg); s.drainIfIdle(); } }
+
+    static boolean sharing() { return running != null && running.mirror != null; }
+    static void stopSharing() { if (sharing()) running.mirror.stop(); }
+    private void startMirror(Intent i) {
+        @SuppressWarnings("deprecation") Intent data = i.getParcelableExtra("data"); if (mirror != null) mirror.stop();
+        try { mirror = new Mirror(this, i.getIntExtra("result", 0), data, () -> { mirror = null; report(0, 1, 0, 0); if (wanted) foreground(false); if (onChange != null) onChange.run(); }); report(1, 1, 0, 0); } catch (RuntimeException e) { mirror = null; report(2, 1, 0, 0); foreground(false); }
+        if (onChange != null) onChange.run();
+    }
+    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (mirror != null) mirror.turned(); }
+
+    static void addSong(Outbox.Song s) { if (running == null || see != SONGS) { s.close(); return; } running.outbox.add(s); running.drainIfIdle(); }
+    static void cancelSongs() { LinkService s = running; if (s == null) return; byte[] m = s.outbox.cancel(0); if (m != null) s.order(m); }
+    static Outbox songs() { return running == null ? null : running.outbox; }
+
+    private static Spotify spotify;
+    static Spotify spotify(Context c) {
+        if (spotify == null) { SharedPreferences store = store(c.getApplicationContext()); Handler main = new Handler(Looper.getMainLooper()); spotify = new Spotify(new Spotify.Host() {
+            @Override public void tell(byte[] m) { main.post(() -> { LinkService s = running; if (s != null && see == SPOTIFY) s.send(m[0] * 256 + (m[0] == 11 ? m[1] : 0), m.length > s.outbox.room ? Arrays.copyOf(m, s.outbox.room) : m); }); }
+            @Override public void cover(byte[] file) {
+                Bitmap b = BitmapFactory.decodeByteArray(file, 0, file.length); if (b == null) return; int side = Math.min(b.getWidth(), b.getHeight()); if (side < 8) return;
+                ByteArrayOutputStream o = new ByteArrayOutputStream(); Bitmap.createScaledBitmap(Bitmap.createBitmap(b, (b.getWidth() - side) / 2, (b.getHeight() - side) / 2, side, side), 104, 104, true).compress(Bitmap.CompressFormat.JPEG, 80, o);
+                main.post(() -> { LinkService s = running; if (s != null) { s.cover = o.toByteArray(); s.coverTries = 0; } });
+            }
+            @Override public void changed() { main.post(() -> { if (onChange != null) onChange.run(); }); }
+            @Override public String get(String k) { return store.getString(k, null); }
+            @Override public void put(String k, String v) { if (v == null) store.edit().remove(k).apply(); else store.edit().putString(k, v).apply(); }
+        }); }
+        return spotify;
     }
 
     // ---- using Orbit from the phone. The messages are explained in Firmware/src/phone.cpp.
@@ -321,13 +398,18 @@ public final class LinkService extends Service {
     /** Only the newest message of each kind waits, so a slow moment never builds up old data. */
     private void send(int kind, byte[] message) { if (state != State.CONNECTED) return; queue.put(kind, message); if (!writing || SystemClock.elapsedRealtime() - wroteAt > 2000) drain(); }
     @SuppressWarnings("deprecation") private void drain() {
-        if (gatt == null || pipe == null) return;
+        if (gatt == null || pipe == null) return; long now = SystemClock.elapsedRealtime();
+        if (orders.isEmpty()) { byte[] offer = outbox.offer(now); if (offer != null) orders.add(offer); }
         if (!orders.isEmpty()) {
             writing = true; wroteAt = SystemClock.elapsedRealtime();
             if (put(orders.peek(), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)) orders.poll(); else { writing = false; main.removeCallbacks(retry); main.postDelayed(retry, 30); }
             return;
         }
-        if (queue.isEmpty()) return;
+        if (queue.isEmpty()) {
+            byte[] piece = outbox.peek(now); if (piece == null) return; writing = true; wroteAt = now;
+            if (put(piece, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)) outbox.sent(piece, now); else writing = false;  // busy: pump() tries again
+            return;
+        }
         Iterator<Map.Entry<Integer, byte[]>> first = queue.entrySet().iterator(); Map.Entry<Integer, byte[]> next = first.next();
         int kind = next.getKey(); byte[] m = next.getValue(); boolean ok;
         first.remove(); writing = true; wroteAt = SystemClock.elapsedRealtime();

@@ -1,11 +1,8 @@
 #include "apps.h"
 #include "phone.h"
 #include "ui.h"
+#include "web.h"
 #include <SD.h>
-#include <WebServer.h>
-#include <WiFi.h>
-#include <ctype.h>
-#include <new>
 using hw::cv;
 using namespace ui;
 
@@ -16,10 +13,6 @@ using namespace ui;
 // each game (a folder with an index.html, or a loose .html file) shows up here.
 
 namespace {
-const char* AP_SSID = "Orbit-Setup";
-const char* AP_PASS = "orbit1234";  // WPA2 needs at least 8 characters
-WebServer* server = nullptr;
-
 // The whole front-end, kept in flash. Dark theme to match the device.
 const char PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -69,7 +62,7 @@ if(!window._i){$('#bri').value=d.bri;$('#aod').checked=!!d.aod;$('#fx').value=d.
 function games(){fetch('/api/games').then(function(r){return r.json()}).then(function(d){var g=$('#games');g.innerHTML='';
 if(!d.length){g.innerHTML='<p class="dim">No games found. Copy a games pack into a folder called <code>/games</code> on the SD card, then reload.</p>';return}
 d.forEach(function(x){var a=document.createElement('a');a.className='card';a.href=x.url;a.target='_blank';a.textContent=x.name.replace(/\.html?$/,'');g.appendChild(a)})}).catch(function(){})}
-function save(){var b=new URLSearchParams();b.set('bri',$('#bri').value);b.set('aod',$('#aod').checked?1:0);b.set('fx',$('#fx').value);fetch('/api/settings',{method:'POST',body:b})}
+function save(){var b=new URLSearchParams();b.set('bri',$('#bri').value);b.set('aod',$('#aod').checked?1:0);b.set('fx',$('#fx').value);fetch('/api/settings?'+b,{method:'POST'})}
 ['bri','aod','fx'].forEach(function(id){$('#'+id).addEventListener('change',save)});$('#bri').addEventListener('input',save);
 status();games();setInterval(status,2000);
 </script></body></html>)HTML";
@@ -96,51 +89,18 @@ String ctype(const String& p) {
   return "application/octet-stream";
 }
 
-String urlenc(const String& s) {
-  String o; const char* hex = "0123456789ABCDEF";
-  for (size_t i = 0; i < s.length(); i++) {
-    char c = s[i];
-    if (isalnum((unsigned char)c) || c == '-' || c == '_' || c == '.' || c == '/') o += c;
-    else { o += '%'; o += hex[(c >> 4) & 0xF]; o += hex[c & 0xF]; }
-  }
-  return o;
-}
-String jesc(const String& s) {
-  String o;
-  for (size_t i = 0; i < s.length(); i++) {
-    char c = s[i];
-    if (c == '"' || c == '\\') { o += '\\'; o += c; }
-    else if ((unsigned char)c >= 0x20) o += c;
-  }
-  return o;
-}
 String baseName(String n) { int sl = n.lastIndexOf('/'); return sl >= 0 ? n.substring(sl + 1) : n; }
 
-void handleRoot() { server->send_P(200, "text/html", PAGE); }
-
-void handleStatus() {
-  String j = "{";
-  j += "\"batt\":" + String(hw::battery().pct);
-  j += ",\"heap\":" + String((unsigned long)ESP.getFreeHeap());
-  j += ",\"fps\":" + String((int)ui::fps);
-  j += ",\"linked\":" + String(phone::linked() ? 1 : 0);
-  j += ",\"clients\":" + String((int)WiFi.softAPgetStationNum());
-  j += ",\"bri\":" + String(hw::cfg.lightBri);
-  j += ",\"aod\":" + String(hw::cfg.aod ? 1 : 0);
-  j += ",\"fx\":" + String(hw::cfg.lightFx);
-  j += "}";
-  server->send(200, "application/json", j);
+String status() {
+  char b[160]; snprintf(b, sizeof b, "{\"batt\":%d,\"heap\":%lu,\"fps\":%d,\"linked\":%d,\"clients\":%d,\"bri\":%d,\"aod\":%d,\"fx\":%d}", hw::battery().pct, (unsigned long)ESP.getFreeHeap(), (int)ui::fps, phone::linked(), (int)WiFi.softAPgetStationNum(), hw::cfg.lightBri, hw::cfg.aod, hw::cfg.lightFx); return b;
 }
-
-void handleSettings() {
-  if (server->hasArg("bri")) hw::cfg.lightBri = constrain(server->arg("bri").toInt(), 1, 20);
-  if (server->hasArg("aod")) hw::cfg.aod = server->arg("aod").toInt() != 0;
-  if (server->hasArg("fx")) hw::cfg.lightFx = constrain(server->arg("fx").toInt(), 0, ui::lightCount - 1);
+void change(web::Request& r) {
+  if (r.has("bri")) hw::cfg.lightBri = constrain(r.arg("bri").toInt(), 1, 20);
+  if (r.has("aod")) hw::cfg.aod = r.arg("aod").toInt() != 0;
+  if (r.has("fx")) hw::cfg.lightFx = constrain(r.arg("fx").toInt(), 0, ui::lightCount - 1);
   hw::save();
-  server->send(200, "application/json", "{\"ok\":1}");
 }
-
-void handleGames() {
+String games() {
   String j = "["; bool first = true; int added = 0;
   if (hw::sdBegin()) {
     File dir = SD.open("/games");
@@ -152,60 +112,45 @@ void handleGames() {
         if (!nm.length() || nm[0] == '.') continue;
         String url;
         if (isDir) {
-          if (SD.exists("/games/" + nm + "/index.html")) url = "/g/" + urlenc(nm) + "/index.html";
-          else if (SD.exists("/games/" + nm + "/index.htm")) url = "/g/" + urlenc(nm) + "/index.htm";
+          if (SD.exists("/games/" + nm + "/index.html")) url = "/g/" + web::encode(nm) + "/index.html";
+          else if (SD.exists("/games/" + nm + "/index.htm")) url = "/g/" + web::encode(nm) + "/index.htm";
           else continue;
         } else if (nm.endsWith(".html") || nm.endsWith(".htm")) {
-          url = "/g/" + urlenc(nm);
+          url = "/g/" + web::encode(nm);
         } else continue;
         if (!first) j += ","; first = false; added++;
-        j += "{\"name\":\"" + jesc(nm) + "\",\"url\":\"" + url + "\"}";
+        j += "{\"name\":\"" + web::quote(nm) + "\",\"url\":\"" + url + "\"}";
       }
     }
     if (dir) dir.close();
   }
-  j += "]";
-  server->send(200, "application/json", j);
+  j += "]"; return j;
 }
 
-void handleFile() {
-  String uri = server->uri();  // already percent-decoded
-  if (!uri.startsWith("/g/") || uri.indexOf("..") >= 0) { server->send(404, "text/plain", "Not found"); return; }
-  if (!hw::sdBegin()) { server->send(503, "text/plain", "No SD card in the device"); return; }
-  String path = "/games" + uri.substring(2);  // "/g/Game/index.html" -> "/games/Game/index.html"
-  if (path.endsWith("/")) path += "index.html";
-  File f = SD.open(path, FILE_READ);
-  if (!f || f.isDirectory()) { if (f) f.close(); server->send(404, "text/plain", "Not found"); return; }
-  server->streamFile(f, ctype(path));
-  f.close();
+void game(web::Request& r) {
+  if (!r.path.startsWith("/g/") || r.path.indexOf("..") >= 0) { r.send(404, "text/plain", "Not found"); return; }
+  if (!hw::sdBegin()) { r.send(503, "text/plain", "No SD card in the device"); return; }
+  String path = "/games" + r.path.substring(2);  // "/g/Game/index.html" -> "/games/Game/index.html"
+  if (path.endsWith("/")) path += "index.html"; r.file(path, ctype(path).c_str());
+}
+void answer(web::Request& r) {
+  if (r.path == "/") r.page(PAGE);
+  else if (r.path == "/api/games") r.send(200, "application/json", games());
+  else if (r.path == "/api/status" || r.path == "/api/settings") { if (r.post) change(r); r.send(200, "application/json", status()); }
+  else game(r);
 }
 }  // namespace
 
 void appWeb() {
-  phone::yieldForWifi(true);
-  WiFi.persistent(false);
-  WiFi.mode(WIFI_AP);
-  bool up = WiFi.softAP(AP_SSID, AP_PASS);
-  IPAddress ip = WiFi.softAPIP();
-  if (!server) server = new (std::nothrow) WebServer(80);
-  if (server) {
-    server->on("/", handleRoot);
-    server->on("/api/status", HTTP_GET, handleStatus);
-    server->on("/api/games", HTTP_GET, handleGames);
-    server->on("/api/settings", HTTP_GET, handleStatus);
-    server->on("/api/settings", HTTP_POST, handleSettings);
-    server->onNotFound(handleFile);
-    server->begin();
-  }
-  In in;
+  bool up = web::begin(); IPAddress ip = WiFi.softAPIP(); In in;
   for (;;) {
-    if (server) server->handleClient();
+    web::poll(answer);
     if (!frame(in, "Top button: stop the hotspot")) break;
-    if (!up || !server) {
+    if (!up) {
       message("Wi-Fi did not start", "Please switch the T-Embed off and on, then open Web Control again.", BAD);
     } else {
       int guests = WiFi.softAPgetStationNum(); draw3d(cur->mesh, 262, 84, 36, sway(.5f), .2f);
-      text(14, 30, "1. Join this WiFi", DIM, F_M); text(14, 47, AP_SSID, TXT, F_B); textf(14, 66, cur->col, F_M, lgfx::top_left, "Password  %s", AP_PASS);
+      text(14, 30, "1. Join this WiFi", DIM, F_M); text(14, 47, ORBIT_SSID, TXT, F_B); textf(14, 66, cur->col, F_M, lgfx::top_left, "Password  %s", ORBIT_PASS);
       text(14, 94, "2. Open in your browser", DIM, F_M); textf(14, 111, TXT, F_B, lgfx::top_left, "%d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
       cv.fillCircle(18, 142, 4, guests ? GOOD : LINE); if (guests) textf(30, 137, GOOD, F_S, lgfx::top_left, "%d connected", guests); else text(30, 137, "Nobody connected yet", DIM, F_S);
     }
@@ -213,8 +158,5 @@ void appWeb() {
     else { hw::ledFill(mix(0, GOOD, .35f + anim(.25f * sinf(t * 2)))); hw::ledShow(); }
     present();
   }
-  if (server) { server->stop(); delete server; server = nullptr; }
-  WiFi.softAPdisconnect(true);
-  WiFi.mode(WIFI_OFF);
-  phone::yieldForWifi(false);
+  web::end();
 }

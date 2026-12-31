@@ -251,3 +251,34 @@ void gTools(Mesh& m) {  // a toolbox
   m.torus({0, -.42f, 0}, .42f, .08f, 14, 6, STEEL, 0x6D7A9C, 3.1416f, 6.2832f); m.rbox(0, .46f, 0, 1.96f, .96f, .86f, .12f, 0xF0566B); m.rbox(0, -.18f, 0, 2.06f, .36f, .94f, .1f, 0xFF7C8C);
   m.layer = 1; m.rbox(0, .06f, -.48f, .36f, .36f, .08f, .07f, GOLD, 0, .02f); for (int s = -1; s <= 1; s += 2) m.rbox(s * .66f, .06f, -.47f, .16f, .3f, .06f, .05f, STEEL, 0, .01f); m.box(0, .62f, -.44f, 1.5f, .07f, .02f, 0xC03A4E); m.layer = 0;
 }
+
+// ---------------------------------------------------------------- Beta Projects
+void iCam(Mesh& m) {
+  m.rbox(0, .12f, 0, 2.1f, 1.36f, .6f, .22f, 0xFF8FB3); m.rbox(-.1f, -.66f, 0, .86f, .36f, .5f, .1f, 0xE0668F); m.cyl({.02f, .14f, -.28f}, {.02f, .14f, -.56f}, .52f, .5f, 26, WH, 0xDCE4F5);
+  m.layer = 1; m.cyl({.02f, .14f, -.56f}, {.02f, .14f, -.6f}, .4f, .38f, 24, INK, INK); m.rbox(.78f, -.3f, -.32f, .28f, .16f, .04f, .05f, 0xFFF0CF, 0, .01f); m.layer = 2; m.ball({.02f, .14f, -.58f}, .24f, 14, 8, 0x7CCBFF, 0x2A5FB8); m.layer = 3; m.ball({-.08f, .04f, -.8f}, .06f, 8, 5, WH, WH); m.layer = 0;
+}
+void iMirror(Mesh& m) {  // a phone and, behind it, the same picture larger
+  m.rbox(.2f, -.12f, .3f, 1.9f, 1.3f, .14f, .12f, 0x46547A); m.layer = 1; m.rbox(.2f, -.12f, .22f, 1.7f, 1.1f, .03f, .06f, 0x6EC1FF, 0, .01f); m.ball({.62f, -.36f, .2f}, .17f, 12, 7, GOLD, GOLD); m.layer = 0;
+  m.rbox(-.68f, .28f, -.32f, .78f, 1.4f, .14f, .12f, WH); m.layer = 2; m.rbox(-.68f, .26f, -.4f, .64f, 1.14f, .03f, .05f, 0x6EC1FF, 0, .01f); m.layer = 3; m.ball({-.54f, .0f, -.42f}, .1f, 10, 6, GOLD, GOLD); m.layer = 0;
+}
+void iPod(Mesh& m) {
+  m.rbox(0, 0, 0, 1.36f, 2.2f, .3f, .2f, WH); m.layer = 1; m.rbox(0, -.5f, -.17f, 1.06f, .8f, .03f, .06f, INK, 0, .01f); m.cyl({0, .52f, -.15f}, {0, .52f, -.2f}, .44f, .43f, 26, 0xC4CEE4, 0xC4CEE4);
+  m.layer = 2; m.cyl({0, .52f, -.2f}, {0, .52f, -.23f}, .16f, .15f, 16, WH, WH); m.blob({-.14f, -.3f, -.21f}, {.14f, .1f, .03f}, 10, 6, 0xFF6B9A, 0xFF6B9A); m.blob({.2f, -.38f, -.21f}, {.14f, .1f, .03f}, 10, 6, 0xFF6B9A, 0xFF6B9A); m.box(-.03f, -.52f, -.21f, .05f, .44f, .02f, 0xFF6B9A); m.box(.31f, -.6f, -.21f, .05f, .44f, .02f, 0xFF6B9A); m.box(.14f, -.78f, -.21f, .39f, .1f, .02f, 0xFF6B9A, -.22f); m.layer = 0;
+}
+void iSpot(Mesh& m) {  // headphones around a play button
+  m.torus({0, -.1f, 0}, .92f, .1f, 22, 7, 0x2A3042, 0x4A5575, 3.1416f, 6.2832f); for (int s = -1; s <= 1; s += 2) { m.rbox(s * .92f, .22f, 0, .34f, .74f, .5f, .14f, 0x1ED760); m.rbox(s * .72f, .22f, 0, .14f, .6f, .42f, .06f, 0x2A3042); }
+  m.cyl({0, .2f, .08f}, {0, .2f, -.12f}, .5f, .48f, 24, 0x1ED760, 0x35E876); m.layer = 1; m.quad({-.14f, -.04f, -.14f}, {-.14f, .44f, -.14f}, {.26f, .2f, -.14f}, {.26f, .2f, -.14f}, {0, .2f, 1}, WH); m.layer = 0;
+}
+void iCompass(Mesh& m) {
+  m.cyl({0, 0, .16f}, {0, 0, -.12f}, 1.02f, 1.02f, 30, 0xC27A1E, 0xC27A1E); m.torus({0, 0, -.12f}, .94f, .1f, 30, 6, 0xFFB84D, 0xC27A1E); m.layer = 1; m.cyl({0, 0, -.1f}, {0, 0, -.14f}, .86f, .85f, 28, WH, 0xE9EEF9);
+  m.layer = 2; for (int i = 0; i < 8; i++) { float a = i * .7854f; m.box(cosf(a) * .7f, sinf(a) * .7f, -.15f, i % 2 ? .08f : .16f, .06f, .01f, STEEL, a); } bar3(m, 0, 0, .34f, -.5f, -.18f, .15f, .04f, 0xFF5C5C); bar3(m, 0, 0, -.34f, .5f, -.18f, .15f, .04f, 0x5B8CFF); m.layer = 3; m.cyl({0, 0, -.2f}, {0, 0, -.26f}, .1f, .09f, 12, K, K); m.layer = 0;
+}
+void iSense(Mesh& m) {  // somebody walking through waves
+  m.ball({.1f, -.72f, -.1f}, .24f, 14, 8, 0xC9B8FF, 0xA78BFA); m.blob({.04f, -.12f, -.1f}, {.24f, .4f, .2f}, 14, 8, 0xC9B8FF, 0x8B6CF0, .12f);
+  auto limb = [&](float x0, float y0, float x1, float y1, float z) { m.cyl({x0, y0, z}, {x1, y1, z}, .09f, .07f, 9, 0xA78BFA, 0x8B6CF0); }; limb(.02f, .16f, .3f, .54f, -.18f); limb(.3f, .54f, .24f, .96f, -.18f); limb(0, .16f, -.2f, .56f, 0); limb(-.2f, .56f, -.5f, .88f, 0); limb(.08f, -.36f, .42f, -.06f, 0); limb(.06f, -.36f, -.24f, 0, -.22f);
+  for (int i = 0; i < 3; i++) { m.torus({.05f, 0, .1f}, .72f + i * .2f, .035f, 12, 4, 0x6EE0E8, 0x3DA9FC, -.6f, .6f); m.torus({.05f, 0, .1f}, .72f + i * .2f, .035f, 12, 4, 0x6EE0E8, 0x3DA9FC, 2.54f, 3.74f); }
+}
+void gBeta(Mesh& m) {  // a flask
+  m.cyl({0, -1.0f, 0}, {0, -.88f, 0}, .36f, .36f, 18, STEEL, WH); m.cyl({0, .3f, 0}, {0, .82f, 0}, .5f, .82f, 22, 0xFF8FB3, 0xFFB3CB); m.cyl({0, .82f, 0}, {0, .92f, 0}, .82f, .74f, 22, 0xE0668F, 0xE0668F); m.ball({-.2f, .06f, -.1f}, .1f, 9, 6, 0xFFC9DA, 0xFF8FB3); m.ball({.16f, -.24f, -.05f}, .08f, 9, 6, 0xFFC9DA, 0xFF8FB3);
+  m.glass = true; m.cyl({0, -.88f, 0}, {0, -.34f, 0}, .27f, .27f, 18, 0xBFE4FF, 0xBFE4FF); m.cyl({0, -.34f, 0}, {0, .86f, 0}, .28f, .9f, 22, 0xBFE4FF, 0xBFE4FF); m.glass = false;
+}

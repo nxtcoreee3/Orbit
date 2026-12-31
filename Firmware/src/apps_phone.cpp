@@ -35,6 +35,7 @@ static V3 spin(const float* q, V3 v) {  // rotates v by the quaternion w x y z
 // World (z up, y ahead) to the screen (y down, z away), turned so that "ahead" is where the phone pointed when centred.
 static V3 toView(V3 v, float yaw) { float c = cosf(yaw), s = sinf(yaw), x = c * v.x + s * v.y, y = -s * v.x + c * v.y; return {x, -v.z, y}; }
 static float aim(const float* q) { V3 y = spin(q, {0, 1, -1}); return atan2f(-y.x, y.y); }  // top edge and back together: works lying flat and held upright
+float aimOf(const float* q) { return aim(q); }
 static void phoneMesh(Mesh& m) {  // x right, y to the top edge, z out of the screen
   auto flat = [&](float x0, float y0, float x1, float y1, float z, int layer, Col c) { m.layer = layer; m.quad({x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}, {0, 0, 0}, c); };
   m.box(0, 0, 0, 1.3f, 2.6f, .2f, 0x7C88A8); flat(-.57f, -1.2f, .57f, 1.2f, .11f, 1, 0x10162A); flat(-.2f, 1.02f, .2f, 1.12f, .12f, 2, 0x000000);
@@ -64,11 +65,11 @@ void appMotion() {
       float ax = asinf(constrain(sm[0], -1.f, 1.f)) * RAD_TO_DEG, ay = asinf(constrain(sm[1], -1.f, 1.f)) * RAD_TO_DEG, tilt = sqrtf(ax * ax + ay * ay); Col c = tilt < 1 ? GOOD : tilt < 6 ? WARN : BAD;
       cv.fillCircle(96, 91, 60, PANEL); cv.drawCircle(96, 91, 60, c); cv.drawCircle(96, 91, 17, c); cv.drawFastHLine(36, 91, 120, LINE); cv.drawFastVLine(96, 31, 120, LINE);
       float bx = -ax * 2.4f, by = ay * 2.4f, bl = sqrtf(bx * bx + by * by); if (bl > 46) { bx *= 46 / bl; by *= 46 / bl; } cv.fillCircle(96 + bx, 91 + by, 13, c); cv.fillCircle(92 + bx, 87 + by, 4, mix(c, 0xFFFFFFu, .7f));
-      textf(300, 40, c, &fonts::DejaVu40, lgfx::top_right, "%.1f", tilt); text(300, 86, tilt < 1 ? "level" : "degrees off", DIM, F_M, lgfx::top_right); text(300, 118, "Lay the phone flat", DIM, F_S, lgfx::top_right); text(300, 130, "on a shelf or table", DIM, F_S, lgfx::top_right); hw::ledFill(mix(0, c, .4f));
+      textf(300, 40, c, &BIG40, lgfx::top_right, "%.1f", tilt); text(300, 86, tilt < 1 ? "level" : "degrees off", DIM, F_M, lgfx::top_right); text(300, 118, "Lay the phone flat", DIM, F_S, lgfx::top_right); text(300, 130, "on a shelf or table", DIM, F_S, lgfx::top_right); hw::ledFill(mix(0, c, .4f));
     } else if (page == 2) {
       if (in.click) peak = 0; cv.fillCircle(92, 91, 60, PANEL); for (int r = 1; r <= 2; r++) { cv.drawCircle(92, 91, r * 30, LINE); } cv.drawFastHLine(32, 91, 120, LINE); cv.drawFastVLine(92, 31, 120, LINE);
       for (int i = 23; i >= 0; i--) { float x = constrain(tx[i], -2.f, 2.f) * 30, y = constrain(ty[i], -2.f, 2.f) * -30, l = sqrtf(x * x + y * y); if (l > 56) { x *= 56 / l; y *= 56 / l; } cv.fillCircle(92 + x, 91 + y, i ? 2 : 6, mix(cur->col, PANEL, i / 24.f)); }
-      textf(300, 34, TXT, &fonts::DejaVu40, lgfx::top_right, "%.2f", gee); text(300, 78, "g right now", DIM, F_M, lgfx::top_right); textf(300, 104, WARN, F_L, lgfx::top_right, "%.2f g", peak); text(300, 126, "strongest", DIM, F_M, lgfx::top_right); hw::ledMeter(gee / 3, cur->col, BAD);
+      textf(300, 34, TXT, &BIG40, lgfx::top_right, "%.2f", gee); text(300, 78, "g right now", DIM, F_M, lgfx::top_right); textf(300, 104, WARN, F_L, lgfx::top_right, "%.2f g", peak); text(300, 126, "strongest", DIM, F_M, lgfx::top_right); hw::ledMeter(gee / 3, cur->col, BAD);
     } else {
       const int cx = 86, cy = 91; float h = f.heading >= 0 ? f.heading : 0; cv.fillCircle(cx, cy, 58, PANEL); cv.drawCircle(cx, cy, 58, cur->col);
       static const char* nm[] = {"N", "E", "S", "W"}; for (int i = 0; i < 24; i++) { float a = (i * 15 - h - 90) * DEG_TO_RAD; int r = i % 6 ? 52 : 48; cv.drawLine(cx + cosf(a) * 56, cy + sinf(a) * 56, cx + cosf(a) * r, cy + sinf(a) * r, DIM); if (i % 6 == 0) text(cx + cosf(a) * 38, cy + sinf(a) * 38 - 7, nm[i / 6], i ? TXT : BAD, F_B, lgfx::top_center); }

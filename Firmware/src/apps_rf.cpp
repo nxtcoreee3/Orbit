@@ -122,7 +122,7 @@ void appListen() {
     if (r >= squelch) openAt = millis();
     bool open = openAt && millis() - openAt < 250; lGate = open ? 1 : 0;
     // frequency
-    textf(12, 27, TXT, &fonts::FreeSansBold18pt7b, lgfx::top_left, "%.3f", tuned);
+    textf(12, 27, TXT, &BOLD18, lgfx::top_left, "%.3f", tuned);
     text(146, 41, "MHz", DIM, F_M);
     text(12, 60, hint433(tuned), mix(cur->col, 0xFFFFFFu, .4f), F_M);
     panel(214, 28, 96, 22, open ? mix(BG, GOOD, .35f) : PANEL);

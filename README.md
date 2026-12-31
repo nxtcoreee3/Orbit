@@ -3,11 +3,11 @@ T-Embed CC1101 Firmware for beginners
 
 ![The nine categories in Orbit's 3D menu](previews/image-1798665166857.jpg)
 
-Orbit turns the LilyGO T-Embed CC1101 Plus into a friendly toolbox with 30 programs in nine categories, animated 3D icons and a plain-language card for each program that says what it does, how to use it and something to try first.
+Orbit turns the LilyGO T-Embed CC1101 Plus into a friendly toolbox with 30 programs in nine categories, animated 3D icons and a plain-language card for each program that says what it does, how to use it and something to try first. A hidden tenth category, Beta Projects, holds six experiments.
 
 It starts from [Launcher](https://github.com/bmorcelli/Launcher), next to your other firmware, and does not replace it.
 
-> **Status: early.** Orbit runs on a T-Embed CC1101 Plus. The newest parts (My Library, Phone Link, Motion Lab, sleep), static mode, the phone apps, the live screen, the Web Flasher, and everything new in 1.1 (talking and writing in Orbit Network, the Tools and the phone controls) have so far been tested with simulated hardware only. Please open an issue if something does not work.
+> **Status: early.** Orbit runs on a T-Embed CC1101 Plus. The newest parts (My Library, Phone Link, Motion Lab, sleep), static mode, the phone apps, the live screen, the Web Flasher, everything new in 1.1 (talking and writing in Orbit Network, the Tools and the phone controls) and all of Beta Projects have so far been tested with simulated hardware only. Please open an issue if something does not work.
 
 ## What is in it
 
@@ -22,6 +22,7 @@ It starts from [Launcher](https://github.com/bmorcelli/Launcher), next to your o
 | Play | Plush the seal, Sound Lab with a tuner, Light Show |
 | Tools | Stopwatch, Timer, Alarm, Counter, Weather |
 | System | Settings, Device Check |
+| Beta Projects (off at first) | Phone Camera, Screen Mirror, iPod Mode, Spotify Remote, Signal Compass, Motion Sense |
 
 ![Every program](previews/programs.jpg)
 
@@ -38,6 +39,46 @@ It starts from [Launcher](https://github.com/bmorcelli/Launcher), next to your o
 - **Frequency:** it is shown at the top. Turn to it and press for your next saved one, or add your own in **Frequencies**.
 
 Nothing here is private, because anyone nearby with a suitable receiver can listen. Whether you may send, and whether speech is allowed, depends on your country and the frequency, so check your local rules. Orbit only sends on 315, 433, 868 and 915 MHz.
+
+## Beta Projects
+
+![Beta Projects: the camera, iPod Mode, Spotify Remote, Signal Compass, Motion Sense and the settings](previews/new-in-1.1.1.jpg)
+
+These are experiments that may not work properly yet. Turn on **System > Settings > Developer Options** and the category appears in the menu. Settings also shows your Orbit version.
+
+| Project | What it does | Needs |
+|---|---|---|
+| Phone Camera | Shows your phone's camera. Turn to zoom, press for a photo, hold to start or stop a video. Photos and videos are saved on your phone. | The Android or iPhone app |
+| Screen Mirror | Shows another screen. Press to enlarge it, then turn to scroll. | The Android app, or the website in Chrome on a computer |
+| iPod Mode | Plays your MP3 and WAV files from the SD card | An SD card |
+| Spotify Remote | Shows what Spotify is playing and controls it | Spotify Premium and a key of your own, see below |
+| Signal Compass | Guesses which direction a radio signal comes from while you turn around | Phone Link, for the compass |
+| Motion Sense | Notices movement in the room by watching your router's WiFi. It is a toy, not an alarm system. | WiFi nearby |
+
+Screen Mirror is not Chromecast. Only devices certified by Google can receive that. An iPhone cannot share its screen with Orbit yet.
+
+### Add music to iPod Mode
+
+Open **iPod Mode > Add music** and choose a way:
+
+- **Orbit Link app or website:** connect, tap **Choose songs** and pick MP3 or WAV files. They travel over Bluetooth, about a minute or two per song.
+- **Browser over WiFi:** join the WiFi that Orbit shows and open the address on the screen. This is faster.
+
+You can also copy songs into the folder `music` on the SD card yourself.
+
+**AirPods and other Bluetooth headphones cannot connect to the T-Embed**, because its chip lacks the kind of Bluetooth that they use for music. To use them, choose **Listen on my phone: AirPods**. Your phone then plays the songs from the T-Embed over its WiFi, with your headphones connected to the phone, and the dial still controls them.
+
+### Connect Spotify
+
+The music keeps playing on your phone, computer or speaker. The T-Embed is only the remote. Spotify wants every small project like this to be used with a key of your own, so you set it up once:
+
+1. In Orbit Link or on the website, tap the gear in the corner.
+2. Open [Spotify's developer page](https://developer.spotify.com/dashboard), sign in and create an app. Choose **Web API**, and enter the redirect address that Orbit Link shows you.
+3. Copy the **Client ID** into Orbit Link and tap **Connect Spotify**. You sign in on Spotify's own page.
+
+Your password never reaches Orbit, and the sign-in stays on your phone or in your browser. **Disconnect Spotify** deletes it.
+
+<img src="previews/app-settings.png" width="260" alt="The settings in Orbit Link on iPhone, with Spotify Remote and the credits">
 
 ## Tools
 
@@ -116,7 +157,7 @@ The T-Embed has no GPS or motion sensor. The Orbit Link app sends your phone's p
 
 With a free Apple Account, refresh the app in the same tool every 7 days. The website cannot connect from an iPhone, because Safari does not support Bluetooth.
 
-Your data goes straight to your own T-Embed. The apps and the website do not store it or send it anywhere else.
+Your data goes straight to your own T-Embed. The apps and the website do not store it or send it anywhere else. Only Spotify Remote uses the internet, to talk to Spotify.
 
 A GPS module also works: connect its TX to pin 44, RX to pin 43, 3.3V and GND. It shares those pins with the 2.4 GHz radio, so only one of them can be used at a time.
 
@@ -158,7 +199,7 @@ git push origin "$(git subtree split --prefix Website main)":refs/heads/gh-pages
 | `Website` | The website, with the ready-made `OrbitLink.apk` and `OrbitLink.ipa` |
 | `previews` | Pictures of the screens |
 
-The messages between phone and T-Embed are defined in `Firmware/src/phonepkt.h`. Each app has its own `Packets` file that writes them. Buttons and typing from the phone are explained in `Firmware/src/phone.cpp`, and what Orbits send each other by radio in `Firmware/src/radiopkt.h`. The live screen is defined in `Firmware/src/screenpkt.h` and read by a `Screen` file in each app.
+The messages between phone and T-Embed are defined in `Firmware/src/phonepkt.h`. Each app has its own `Packets` file that writes them. Buttons, typing, pictures, songs and Spotify from the phone are explained in `Firmware/src/phone.cpp`, and sent by an `Outbox` file in each app, and what Orbits send each other by radio in `Firmware/src/radiopkt.h`. The live screen is defined in `Firmware/src/screenpkt.h` and read by a `Screen` file in each app.
 
 **For a new release:** the Web Flasher takes `Firmware/Orbit.bin` from the release's tag and checks it against the `Orbit.bin` attached to the release. So commit the new `Orbit.bin` first and attach that same file. `Website/firmware` holds the boot files for a full install and only changes together with `Firmware/partitions.csv`.
 
@@ -170,8 +211,8 @@ Use the recorder, remotes and card reader only with things you own or may use. R
 
 Made by [nxtcoreee3](https://github.com/nxtcoreee3) with Claude, Anthropic's AI.
 
-The code is under the [MIT licence](LICENSE). The Claude logo and nxtcoreee3's profile picture in `Firmware/src/pics.h` are not covered by it and belong to their owners. Orbit is not an official product of Anthropic, LilyGO or Flipper Devices.
+The code is under the [MIT licence](LICENSE). The Claude logo and nxtcoreee3's profile picture in `Firmware/src/pics.h` are not covered by it and belong to their owners. Orbit is not an official product of Anthropic, LilyGO, Flipper Devices, Spotify, Apple or Google.
 
 The weather data comes from [Open-Meteo.com](https://open-meteo.com) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its free service is for non-commercial use.
 
-Orbit is built with these libraries, each under its own licence: [esptool-js](https://github.com/espressif/esptool-js) (Apache 2.0, used by the Web Flasher), [LovyanGFX](https://github.com/lovyan03/LovyanGFX) (MIT and BSD), [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) (Apache 2.0), [IRremoteESP8266](https://github.com/crankyoldgit/IRremoteESP8266) (LGPL 2.1), [TinyGPSPlus](https://github.com/mikalhart/TinyGPSPlus) (LGPL), [Adafruit NeoPixel](https://github.com/adafruit/Adafruit_NeoPixel) (LGPL 3), [Adafruit PN532](https://github.com/adafruit/Adafruit-PN532) (BSD), [Adafruit BusIO](https://github.com/adafruit/Adafruit_BusIO) (MIT), [RotaryEncoder](https://github.com/mathertel/RotaryEncoder) (BSD) and the [Arduino core for ESP32](https://github.com/espressif/arduino-esp32) (LGPL 2.1).
+Orbit is built with these libraries, each under its own licence: [esptool-js](https://github.com/espressif/esptool-js) (Apache 2.0, used by the Web Flasher), [LovyanGFX](https://github.com/lovyan03/LovyanGFX) (MIT and BSD), [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) (Apache 2.0), [IRremoteESP8266](https://github.com/crankyoldgit/IRremoteESP8266) (LGPL 2.1), [TinyGPSPlus](https://github.com/mikalhart/TinyGPSPlus) (LGPL), [Adafruit NeoPixel](https://github.com/adafruit/Adafruit_NeoPixel) (LGPL 3), [Adafruit PN532](https://github.com/adafruit/Adafruit-PN532) (BSD), [Adafruit BusIO](https://github.com/adafruit/Adafruit_BusIO) (MIT), [minimp3](https://github.com/lieff/minimp3) (CC0), [RotaryEncoder](https://github.com/mathertel/RotaryEncoder) (BSD) and the [Arduino core for ESP32](https://github.com/espressif/arduino-esp32) (LGPL 2.1).

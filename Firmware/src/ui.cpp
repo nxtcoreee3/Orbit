@@ -366,6 +366,7 @@ void present() {
 // Everything that waits for input goes through here, so the timer and the alarm can ring on any screen.
 static In next() { In in = hw::poll(); if (clk::service()) in = In(); return in; }
 
+In input() { return next(); }
 bool frame(In& in, const char* hint) {
   in = next();
   if (in.back) return false;
@@ -441,7 +442,7 @@ static void zoom(App& a, bool in) {
 App* find(void (*run)()) { for (int i = 0; i < appCount; i++) if (apps[i].run == run) return &apps[i]; return nullptr; }
 
 void launch(App& a) {
-  uint32_t bit = 1u << (&a - apps);
+  uint64_t bit = 1ull << (&a - apps);
   if (!(hw::cfg.seen & bit)) { if (!card(a, "start")) return; hw::cfg.seen |= bit; hw::save(); }
   zoom(a, true);
   cur = &a; hw::ledFill(0); hw::ledShow();
@@ -501,7 +502,7 @@ static void screensaver() {
     backdrop(0x1B2A55, 6);
     draw3d(orbit, 160, 56, 30, anim(t * .7f, .4f), .3f, .2f);
     int hh, mm;
-    if (clk::hm(hh, mm)) textf(160, 100, TXT, &fonts::FreeSansBold18pt7b, lgfx::top_center, "%02d:%02d", hh, mm);
+    if (clk::hm(hh, mm)) textf(160, 100, TXT, &BOLD18, lgfx::top_center, "%02d:%02d", hh, mm);
     else text(160, 108, "ORBIT", mix(BG, TXT, .85f), F_BB, lgfx::top_center);
     if (!hw::cfg.still) {
       if (egg < -70 && millis() > nextEgg) egg = 380;                      // send Plush across
@@ -538,6 +539,7 @@ void home() {
   static int gsel = 0, asel[16] = {}; static bool inside = false; static float gpos = 0;
   float apos = asel[gsel], grow = 1; hw::flushInput();
   uint32_t idleAt = millis(), last = ~0u;
+  const int groupCount = ::groupCount - !hw::cfg.dev; if (gsel >= groupCount) { gsel = groupCount - 1; gpos = gsel; inside = false; }
   Stop top[16]; for (int i = 0; i < groupCount; i++) top[i] = {&groups[i].mesh, groups[i].col, groups[i].name, groups[i].tag};
   for (;;) {
     In in = next();
@@ -546,13 +548,13 @@ void home() {
     if (hw::remoteLaunch >= 0) {  // from the USB console: open a program by its number
       App& want = apps[hw::remoteLaunch % appCount]; hw::remoteLaunch = -1;
       for (int g = 0; g < groupCount; g++) for (int i = 0; i < 6; i++) if (groups[g].run[i] == want.run) { gsel = g; gpos = g; asel[g] = i; apos = i; inside = true; }
-      launch(want); hw::flushInput(); last = ~0u; continue;
+      launch(want); return;
     }
     Group& g = groups[gsel]; int n = 0; App* in6[6]; while (n < 6 && g.run[n]) { in6[n] = find(g.run[n]); n++; }
     if (inside) {
       int& sel = asel[gsel]; sel = constrain(sel + in.turn, 0, n - 1); apos += (sel - apos) * glide(.22f);
       if (in.back) { inside = false; grow = .7f; }
-      else if (in.click) { launch(*in6[sel]); hw::flushInput(); last = ~0u; idleAt = millis(); continue; }
+      else if (in.click) { launch(*in6[sel]); return; }  // starts over: the program may have changed what the menu shows
     } else {
       int want = gsel + in.turn; gsel = (want % groupCount + groupCount) % groupCount;
       if (in.turn) gpos += gsel - want;  // step over the end without spinning all the way back

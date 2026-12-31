@@ -23,5 +23,24 @@ void askText(uint8_t kind, uint8_t maxlen);
 int typed(char* to, int size);   // 0 nothing new, 1 the text so far, 2 the text is finished. Plain ASCII
 bool watched();                  // somebody is looking at the live screen
 void picture(const void* pixels, bool drawn);  // the UI offers its picture here; costs nothing while nobody is watching
+// Pictures from the other side: the phone's camera, or the screen of an Android phone or a computer.
+enum : uint8_t { SEE_NOTHING, SEE_CAMERA, SEE_SCREEN, SEE_SONGS, SEE_SPOTIFY };  // or: it may send songs, or be the link to Spotify
+struct Seen { uint8_t state = 0; float zoom = 1; uint8_t photos = 0; uint16_t seconds = 0; uint32_t at = 0; };  // state: 0 waits for a tap in the app, 1 live, 2 not allowed, 3 this device cannot do it
+void see(uint8_t what);          // asks the app to offer it; SEE_NOTHING ends it
+// Camera: zoom 0..100, counts up for every photo, recording. Screen: scroll 0..100, unused, fill the width. Spotify: volume 0..100, counts up for every order, the order.
+void aim(uint8_t level, uint8_t shots, uint8_t on);
+enum : uint8_t { SP_NONE, SP_PLAY, SP_PAUSE, SP_NEXT, SP_PREV, SP_VOLUME };
+Seen seen();
+const uint8_t* newPicture(int& size);  // a JPEG that stays valid until the next call that returns one; null when there is nothing new
+// Songs from the app or the website, saved by iPod Mode. The sender goes on from `got`, so lost pieces come again.
+enum : uint8_t { UP_NONE, UP_READY, UP_SAVED, UP_NO_CARD, UP_FULL, UP_NOT_A_SONG, UP_FAILED };
+struct Upload { char name[72] = ""; uint32_t size = 0, got = 0, taken = 0; bool gone = false; };  // gone: cancelled over there, or no news for a while
+bool offered(Upload& u);         // true once for every new song. Answer with upload(UP_READY) or with the reason why not
+void upload(uint8_t state);
+Upload uploading();
+int songData(uint8_t* to, int n);  // the next bytes to save
+// What Spotify is playing, told by the app or the website, which is the one that is signed in.
+struct Tune { uint8_t state = 0; bool playing = false; uint8_t volume = 255; int pos = 0, len = 0; uint32_t at = 0, n = 0; char title[72] = "", artist[72] = ""; };  // state: 0 not signed in, 1 nothing playing, 2 a song, 3 needs Premium, 4 Spotify does not answer. volume 255: cannot be changed
+Tune tune();
 void yieldForWifi(bool on);      // steps aside only when memory is too tight
 }

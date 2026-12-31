@@ -22,10 +22,16 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Orbit Link uses Bluetooth to find your T-Embed and send it your phone's sensor data.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Phone Camera shows what your camera sees on your own T-Embed, over Bluetooth, and takes the photos and videos you ask for.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Your position and speed are sent over Bluetooth to your own T-Embed, for the speedometer and GPS screens. They go nowhere else.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Videos you record with Phone Camera get sound. The sound stays on your iPhone.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Movement, height changes and steps are sent over Bluetooth to your own T-Embed, for Motion Lab.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Photos and videos you take with Phone Camera are saved in Photos.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>

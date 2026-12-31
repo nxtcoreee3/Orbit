@@ -86,8 +86,8 @@ void appStopwatch() {
     if (in.click && sel == 0) { if (on) { watchHeld = v; watchFrom = 0; } else watchFrom = us() - watchHeld; continue; }
     if (in.click && sel == 1) { if (on) { lap[2] = lap[1]; lap[1] = lap[0]; lap[0] = v - lapAt; lapAt = v; laps++; } else { watchHeld = lapAt = 0; laps = 0; sel = 0; } continue; }
     char b[16]; int64_t s = v / 1000000; hms(b, sizeof b, s); bool wide = s >= 3600; int cx = laps ? 108 : 160;
-    text(cx - (wide ? 0 : 18), wide ? 50 : 44, b, TXT, wide ? &fonts::DejaVu40 : &fonts::DejaVu56, lgfx::top_center);
-    if (!wide) { cv.setFont(&fonts::DejaVu56); textf(cx - 14 + cv.textWidth(b) / 2, 71, cur->col, F_L, lgfx::top_left, "%02d", (int)(v / 10000 % 100)); }
+    text(cx - (wide ? 0 : 18), wide ? 50 : 44, b, TXT, wide ? &BIG40 : &BIG56, lgfx::top_center);
+    if (!wide) { cv.setFont(&BIG56); textf(cx - 14 + cv.textWidth(b) / 2, 71, cur->col, F_L, lgfx::top_left, "%02d", (int)(v / 10000 % 100)); }
     for (int i = 0; i < std::min(laps, 3); i++) { hms(b, sizeof b, lap[i] / 1000000); textf(312, 40 + i * 22, i ? DIM : TXT, F_M, lgfx::top_right, "%d  %s.%02d", laps - i, b, (int)(lap[i] / 10000 % 100)); }
     const char* names[] = {on ? "Stop" : v ? "Go on" : "Start", on ? "Lap" : "Reset"}; buttons(names, on || v ? 2 : 1, on || v ? sel : 0); if (!on && !v) sel = 0;
     if (on) for (int i = 0; i < LEDS; i++) hw::led(i, mix(0, cur->col, i == (int)(v / 125000 % 8) ? 1 : .06f)); else hw::ledFill(mix(0, cur->col, .1f)); hw::ledShow(); present();
@@ -103,7 +103,7 @@ void appTimer() {
     if (in.turn) { if (ringAt) ringAt = std::max(ringAt + in.turn * 60000000LL, now + 1000000); else { length = step(timerLeft ? (timerLeft + 999999) / 1000000 : length, in.turn); timerLeft = 0; } }
     if (in.click) { if (ringAt) { timerLeft = std::max<int64_t>(ringAt - now, 1); ringAt = 0; } else { ringAt = now + (timerLeft ? timerLeft : length * 1000000); timerLeft = 0; } continue; }
     int64_t left = ringAt ? std::max<int64_t>(0, ringAt - now) : timerLeft ? timerLeft : length * 1000000, s = (left + 999999) / 1000000; char b[16]; hms(b, sizeof b, s);
-    bool wide = s >= 3600; text(160, wide ? 58 : 50, b, ringAt || !timerLeft ? TXT : DIM, wide ? &fonts::DejaVu40 : &fonts::DejaVu56, lgfx::top_center);
+    bool wide = s >= 3600; text(160, wide ? 58 : 50, b, ringAt || !timerLeft ? TXT : DIM, wide ? &BIG40 : &BIG56, lgfx::top_center);
     float part = constrain(left / 1e6f / std::max<int64_t>(length, 1), 0.f, 1.f); bar(40, 116, 240, 8, part, cur->col); int h, m;
     if (ringAt && hm(h, m)) { int64_t e = ringAt / 1000000 + utc * 60; textf(160, 134, DIM, F_M, lgfx::top_center, "Rings at %02d:%02d, also in other programs", (int)(e / 3600 % 24), (int)(e / 60 % 60)); }
     else text(160, 134, ringAt ? "It also rings in other programs" : timerLeft ? "Paused" : "How long?", DIM, F_M, lgfx::top_center);
@@ -118,7 +118,7 @@ void appCounter() {
     sel = constrain(sel + in.turn, 0, 2);
     if (in.click) { if (sel == 0) { n = std::min(n + 1, 999999); before = 0; } else if (sel == 1) { n = std::max(n - 1, -99999); before = 0; } else if (n) { before = n; n = 0; } else std::swap(n, before); at = millis(); pop = 1; }
     if (n != saved && millis() - at > 1000) { p.putInt("n", saved = n); }  // not on every press, to spare the memory
-    pop *= fade(.2f); textf(160, 42, mix(TXT, cur->col, anim(pop)), &fonts::DejaVu56, lgfx::top_center, "%d", n);
+    pop *= fade(.2f); textf(160, 42, mix(TXT, cur->col, anim(pop)), &BIG56, lgfx::top_center, "%d", n);
     const char* names[] = {"+1", "-1", !n && before ? "Undo" : "Reset"}; buttons(names, 3, sel);
     for (int i = 0; i < LEDS; i++) hw::led(i, i < (n % 8 + 8) % 8 ? cur->col : mix(0, cur->col, .06f)); hw::ledShow(); present();
   }
@@ -139,8 +139,8 @@ void appAlarm() {
       if (in.click) { if (sel == 2) { al.daily = !al.daily; changed = true; } else if (sel == 3) { if (have) { al.on = !al.on; arm(); changed = true; } else sel = 4; } else { edit = true; if (sel == 4) { ch = have ? h : 12; cm = have ? m : 0; } } }
     }
     if (changed && !edit) { saveAlarm(); changed = false; }
-    auto part = [&](int i, int x, int v) { bool s = sel == i; if (s) panel(x - 40, 28, 80, 56, edit ? cur->col : PANEL); textf(x, 32, s && edit ? BG : al.on || s ? TXT : DIM, &fonts::DejaVu40, lgfx::top_center, "%02d", v); };
-    part(0, 112, al.h); part(1, 208, al.m); text(160, 30, ":", al.on ? TXT : DIM, &fonts::DejaVu40, lgfx::top_center);
+    auto part = [&](int i, int x, int v) { bool s = sel == i; if (s) panel(x - 40, 28, 80, 56, edit ? cur->col : PANEL); textf(x, 32, s && edit ? BG : al.on || s ? TXT : DIM, &BIG40, lgfx::top_center, "%02d", v); };
+    part(0, 112, al.h); part(1, 208, al.m); text(160, 30, ":", al.on ? TXT : DIM, &BIG40, lgfx::top_center);
     const char* names[] = {al.daily ? "Every day" : "Once", al.on ? "On" : "Off"}; for (int i = 0; i < 2; i++) { bool s = sel == i + 2; int x = 60 + i * 104; panel(x, 92, 96, 26, s ? cur->col : PANEL); text(x + 48, 98, names[i], s ? BG : i && al.on ? GOOD : TXT, F_M, lgfx::top_center); }
     bool s = sel >= 4; panel(8, 126, 304, 24, s ? cur->col : PANEL); Col c = s ? BG : TXT;
     if (edit && s) { textf(160, 131, c, F_M, lgfx::top_center, sel == 4 ? "Set the clock:  [%02d] : %02d" : "Set the clock:  %02d : [%02d]", ch, cm); }

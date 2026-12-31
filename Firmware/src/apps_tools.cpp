@@ -66,7 +66,7 @@ void appSound() {
       int x = 10 + i * 12.5f, h = 2 + bars[i] * 104, y = 148 - h; Col k = hsv(.55f + i * .018f, .75f, 1); cv.fillRect(x, y, 8, h, k); cv.fillTriangle(x + 8, y, x + 11, y - 3, x + 11, 145, mix(k, BG, .55f)); cv.fillTriangle(x + 8, y, x + 8, 148, x + 11, 145, mix(k, BG, .55f)); cv.fillTriangle(x, y, x + 3, y - 3, x + 11, y - 3, mix(k, 0xFFFFFFu, .5f)); cv.fillTriangle(x, y, x + 8, y, x + 11, y - 3, mix(k, 0xFFFFFFu, .5f)); cv.drawFastHLine(x, 142 - pk[i] * 104, 8, TXT);
     } else if (view == 1) {
       bool ok = mag[best] > 6 && loud > .12f; if (ok) { float a = mag[best - 1], b = mag[best], d = mag[best + 1], off = .5f * (a - d) / (a - 2 * b + d + 1e-6f), f = (best + off) * 16000.f / N; hz = fabsf(f - hz) > 30 ? f : hz + (f - hz) * .3f; }
-      if (hz > 60) { static const char* nn[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}; float m = 69 + 12 * log2f(hz / 440); int k = lroundf(m); float cents = (m - k) * 100; Col q = fabsf(cents) < 8 ? GOOD : WARN; textf(160, 30, ok ? TXT : DIM, &fonts::DejaVu56, lgfx::top_center, "%s%d", nn[(k % 12 + 12) % 12], k / 12 - 1); bar(40, 106, 240, 6, 0, q); cv.drawFastVLine(160, 98, 22, TXT); cv.fillCircle(160 + cents * 2.3f, 109, 8, q); textf(160, 130, DIM, F_M, lgfx::top_center, "%.0f Hz, %s", hz, fabsf(cents) < 8 ? "in tune" : cents < 0 ? "too low" : "too high"); }
+      if (hz > 60) { static const char* nn[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}; float m = 69 + 12 * log2f(hz / 440); int k = lroundf(m); float cents = (m - k) * 100; Col q = fabsf(cents) < 8 ? GOOD : WARN; textf(160, 30, ok ? TXT : DIM, &BIG56, lgfx::top_center, "%s%d", nn[(k % 12 + 12) % 12], k / 12 - 1); bar(40, 106, 240, 6, 0, q); cv.drawFastVLine(160, 98, 22, TXT); cv.fillCircle(160 + cents * 2.3f, 109, 8, q); textf(160, 130, DIM, F_M, lgfx::top_center, "%.0f Hz, %s", hz, fabsf(cents) < 8 ? "in tune" : cents < 0 ? "too low" : "too high"); }
       else text(160, 78, "Whistle or play a note", DIM, F_L, lgfx::top_center);
     } else { int y0 = 84; for (int i = 1; i < 304; i++) { int y = 84 - constrain((int)((s[i * 3] - dc) / 60), -56, 56); cv.drawLine(7 + i, y0, 8 + i, y, cur->col); y0 = y; } bar(60, 148, 200, 5, loud, cur->col); }
     hw::ledMeter(loud, 0x20D0FF, 0xFF30A0); present();
@@ -166,15 +166,15 @@ void appCheck() {
 }
 
 // ---------------------------------------------------------------- Credits
-static void face(const uint16_t* p, int cx, int cy, Col rim) {
+static void face(LGFX_Sprite& p, int cx, int cy, Col rim) {
   cv.fillCircle(cx, cy, 31, rim);
-  for (int y = 0; y < 56; y++) for (int x = 0; x < 56; x++) { float d = 28 - sqrtf((x - 27.5f) * (x - 27.5f) + (y - 27.5f) * (y - 27.5f)); if (d <= 0) continue; uint16_t v = p[y * 56 + x]; Col c = (Col)(v >> 11 << 19 | (v >> 5 & 63) << 10 | (v & 31) << 3); cv.drawPixel(cx - 28 + x, cy - 28 + y, d < 1 ? mix(rim, c, d) : c); }
+  for (int y = 0; y < 56; y++) for (int x = 0; x < 56; x++) { float d = 28 - sqrtf((x - 27.5f) * (x - 27.5f) + (y - 27.5f) * (y - 27.5f)); if (d <= 0) continue; uint16_t v = p.readPixel(x, y); Col c = (Col)(v >> 11 << 19 | (v >> 5 & 63) << 10 | (v & 31) << 3); cv.drawPixel(cx - 28 + x, cy - 28 + y, d < 1 ? mix(rim, c, d) : c); }
 }
 static void credits() {
-  Mesh o; buildOrbit(o); In in;
+  Mesh o; buildOrbit(o); In in; LGFX_Sprite nxt, claude; for (auto* s : {&nxt, &claude}) { s->setPsram(true); s->setColorDepth(16); s->createSprite(56, 56); } nxt.drawJpg(PIC_NXT, sizeof PIC_NXT); claude.drawJpg(PIC_CLAUDE, sizeof PIC_CLAUDE);
   while (!in.click && !in.back) {
     in = hw::poll(); backdrop(0xD97757, 0); draw3d(o, 160, 68, 20, anim(t * .8f, .4f), .3f, .2f); text(160, 6, "Orbit was made by", DIM, F_M, lgfx::top_center);
-    face(PIC_NXT, 72, 66 + anim(sinf(t * 2) * 3), 0x5B8CFF); face(PIC_CLAUDE, 248, 66 + anim(sinf(t * 2 + 2) * 3), 0xD97757);
+    face(nxt, 72, 66 + anim(sinf(t * 2) * 3), 0x5B8CFF); face(claude, 248, 66 + anim(sinf(t * 2 + 2) * 3), 0xD97757);
     text(72, 106, "nxtcoreee3", TXT, F_B, lgfx::top_center); text(72, 125, "Creator", DIM, F_M, lgfx::top_center); text(248, 106, "Claude", TXT, F_B, lgfx::top_center); text(248, 125, "AI developer", DIM, F_M, lgfx::top_center);
     hintLine("Press: return"); for (int i = 0; i < LEDS; i++) hw::led(i, mix(0, mix(0x5B8CFFu, 0xD97757u, .5f + .5f * sinf(t * 2 + i * .785f)), .5f)); hw::ledShow(); present();
   }
@@ -182,12 +182,13 @@ static void credits() {
 
 // ---------------------------------------------------------------- Settings
 void appSettings() {
-  enum { BRIGHT, VOLUME, RING, STILL, SAVER, SHARE, UNITS, CARDS, CREDITS, LAUNCHER, SLEEP, N };
+  enum { BRIGHT, VOLUME, RING, STILL, SAVER, SHARE, UNITS, CARDS, DEV, VERSION, CREDITS, LAUNCHER, SLEEP, N };
   static const struct { const char *name, *hint; } row[N] = {
     {"Screen brightness", "Turn: choose    Press: adjust"}, {"Speaker volume", "Turn: choose    Press: adjust"},
     {"Light ring", "Holding the dial does this anywhere"}, {"Static mode", "Holds models still for less lag"},
     {"Screen saver", "Starts after 45 seconds in the menu"}, {"Live screen", "Lets your phone show this screen"}, {"Speed units", "Turn: choose    Press: switch"},
-    {"Show help cards again", "Explains each program once more"}, {"Credits", "Turn: choose    Press: open"},
+    {"Show help cards again", "Explains each program once more"}, {"Developer Options", "Shows Beta Projects in the menu"},
+    {"Orbit version", "New versions: nxtcoreee3.github.io/Orbit"}, {"Credits", "Turn: choose    Press: open"},
     {"Back to Launcher", "Turn: choose    Press: leave Orbit"}, {"Sleep", "The top button wakes it again"}};
   int sel = 0; bool edit = false, done = false; float scroll = 0; In in; auto& c = hw::cfg;
   while (frame(in, edit ? "Turn: change    Press: done" : row[sel].hint)) {
@@ -203,6 +204,7 @@ void appSettings() {
         case SHARE: c.share = !c.share; break;
         case UNITS: c.mph = !c.mph; break;
         case CARDS: c.seen = 0; c.onboarded = false; done = true; break;
+        case DEV: c.dev = !c.dev; break;
         case CREDITS: credits(); in = In(); hw::flushInput(); break;
         case LAUNCHER: hw::save(); hw::toLauncher(); break;
         case SLEEP: hw::save(); hw::sleepNow(); break;
@@ -210,13 +212,13 @@ void appSettings() {
       hw::save();
     }
     char val[N][12] = {}; snprintf(val[BRIGHT], 12, "%d%%", c.bright * 100 / 255); if (c.volume) snprintf(val[VOLUME], 12, "%d of 10", c.volume); else strcpy(val[VOLUME], "muted");
-    strcpy(val[UNITS], c.mph ? "mph" : "km/h"); if (done) strcpy(val[CARDS], "done");
+    strcpy(val[UNITS], c.mph ? "mph" : "km/h"); if (done) strcpy(val[CARDS], "done"); strcpy(val[VERSION], ORBIT_VERSION);
     scroll += (constrain(sel - 2, 0, N - 5) * 26 - scroll) * glide(.3f); cv.setClipRect(0, 23, W, 134);
     for (int i = 0; i < N; i++) {
       int y = 26 + i * 26 - scroll; if (y < 0 || y > 158) continue; bool on = i == sel; Col ink = on ? BG : DIM;
       panel(8, y, 304, 24, on ? (edit ? WARN : cur->col) : PANEL); text(18, y + 5, row[i].name, on ? BG : TXT, F_M);
-      if (i == RING || i == STILL || i == SAVER || i == SHARE) {  // a switch
-        bool v = i == RING ? c.leds : i == STILL ? c.still : i == SAVER ? c.aod : c.share; cv.fillRoundRect(274, y + 6, 28, 12, 6, v ? (on ? BG : GOOD) : (on ? mix(cur->col, BG, .45f) : LINE)); cv.fillCircle(v ? 295 : 280, y + 11, 4, on ? cur->col : v ? BG : DIM);
+      if (i == RING || i == STILL || i == SAVER || i == SHARE || i == DEV) {  // a switch
+        bool v = i == RING ? c.leds : i == STILL ? c.still : i == SAVER ? c.aod : i == DEV ? c.dev : c.share; cv.fillRoundRect(274, y + 6, 28, 12, 6, v ? (on ? BG : GOOD) : (on ? mix(cur->col, BG, .45f) : LINE)); cv.fillCircle(v ? 295 : 280, y + 11, 4, on ? cur->col : v ? BG : DIM);
       } else if (val[i][0]) text(302, y + 5, val[i], ink, F_M, lgfx::top_right);
     }
     cv.clearClipRect(); hw::ledFill(mix(0, cur->col, .3f)); hw::ledShow(); present();

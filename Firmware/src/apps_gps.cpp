@@ -72,7 +72,7 @@ void appSpeed() {
     cv.fillArc(cx, cy, 72, 60, 150, 390, PANEL); if (q > .004f) cv.fillArc(cx, cy, 72, 60, 150, 150 + q * 240, c);
     for (int i = 0; i <= 6; i++) { float a = (150 + i * 40) * DEG_TO_RAD; cv.drawLine(cx + cosf(a) * 57, cy + sinf(a) * 57, cx + cosf(a) * 51, cy + sinf(a) * 51, DIM); textf(cx + cosf(a) * 42, cy + sinf(a) * 42 - 4, DIM, F_S, lgfx::top_center, "%d", (int)(want * i / 6 + .5f)); }
     float a = (150 + q * 240) * DEG_TO_RAD, nx = -sinf(a) * 3, ny = cosf(a) * 3; cv.fillTriangle(cx + nx, cy + ny, cx - nx, cy - ny, cx + cosf(a) * 66, cy + sinf(a) * 66, 0xFFFFFFu); cv.fillCircle(cx, cy, 7, c);
-    textf(300, 30, TXT, &fonts::DejaVu56, lgfx::top_right, "%d", (int)(s + .5f)); text(300, 84, hw::cfg.mph ? "mph" : "km/h", c, F_B, lgfx::top_right);
+    textf(300, 30, TXT, &BIG56, lgfx::top_right, "%d", (int)(s + .5f)); text(300, 84, hw::cfg.mph ? "mph" : "km/h", c, F_B, lgfx::top_right);
     textf(300, 106, DIM, F_M, lgfx::top_right, "Top  %.0f", gps::top * k); textf(300, 123, DIM, F_M, lgfx::top_right, "Trip  %.2f %s", gps::km * k, hw::cfg.mph ? "mi" : "km");
     static const char* dir[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"}; if (v > 3) textf(300, 140, DIM, F_M, lgfx::top_right, "Heading  %s", dir[(int)(gps::course() / 45 + .5f) & 7]);
     demoTag(); hw::ledMeter(q, 0x20C090, 0xFF2020); present();

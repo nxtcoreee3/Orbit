@@ -2,15 +2,19 @@ package com.nxtcoreee3.orbitlink;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.Dialog;
 import android.bluetooth.BluetoothAdapter;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.location.Location;
+import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -30,10 +34,14 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -59,6 +67,14 @@ public final class MainActivity extends Activity {
     private EditText typeField;
     private Button typeDone;
     private int typeShown;
+    private LinearLayout beta;
+    private TextView betaTitle, betaNote, spotNote, spotHelp;
+    private EditText client;
+    private Dialog settings;
+    private ProgressBar songBar;
+    private Button betaGo, spotGo, spotMore;
+    private boolean copying;
+    private static final int PICK = 1, SHARE = 2;
 
     static String title(LinkService.State s) {
         switch (s) {
@@ -99,6 +115,7 @@ public final class MainActivity extends Activity {
         LinearLayout page = column();
         page.setPadding(dp(20), dp(8), dp(20), dp(32));
         page.addView(typing(), gap(8));  // on top, so the keyboard does not cover it
+        page.addView(beta(), gap(8));
         page.addView(new PlanetView(this), new LinearLayout.LayoutParams(FULL, dp(216)));
         title = text("", 28, TEXT, true); title.setGravity(Gravity.CENTER); title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
@@ -137,16 +154,47 @@ public final class MainActivity extends Activity {
         View line = new View(this); line.setBackgroundColor(0xFF26304A); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(FULL, Math.max(1, dp(1) / 2)); lp.setMarginStart(dp(16)); choices.addView(line, lp);
         choices.addView(choice("Motion, height and steps", "For Motion Lab", "motion"));
         page.addView(choices, gap(24));
-        TextView note = text("Your data goes straight to your T-Embed over Bluetooth. It is not stored or sent anywhere else.", 14, DIM, false); note.setGravity(Gravity.CENTER); page.addView(note, gap(20));
+        TextView note = text("Your data goes straight to your T-Embed over Bluetooth. It is not stored or sent anywhere else. Only Spotify Remote uses the internet, to talk to Spotify.", 14, DIM, false); note.setGravity(Gravity.CENTER); page.addView(note, gap(20));
 
-        ScrollView scroll = new ScrollView(this); scroll.setClipToPadding(false); scroll.setVerticalScrollBarEnabled(false); scroll.addView(page);
-        scroll.setOnApplyWindowInsetsListener((v, in) -> {
+        ScrollView scroll = scroll(page); FrameLayout all = new FrameLayout(this); all.addView(scroll);
+        ImageButton gear = new ImageButton(this); gear.setImageResource(R.drawable.gear); gear.setContentDescription("Settings"); GradientDrawable disc = new GradientDrawable(); disc.setShape(GradientDrawable.OVAL); disc.setColor(CARD); gear.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), disc, null)); gear.setOnClickListener(v -> openSettings());
+        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.END); corner.setMargins(0, dp(8), dp(16), 0); corner.setMarginEnd(dp(16)); all.addView(gear, corner); inset(all);
+        setContentView(all); draw(); if (b == null) returned(getIntent());
+    }
+    private ScrollView scroll(View page) { ScrollView s = new ScrollView(this); s.setClipToPadding(false); s.setVerticalScrollBarEnabled(false); s.addView(page); return s; }
+    /** Keeps clear of the system bars and the keyboard. */
+    private static void inset(View all) {
+        all.setOnApplyWindowInsetsListener((v, in) -> {
             if (Build.VERSION.SDK_INT >= 30) { Insets s = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime()); v.setPadding(s.left, s.top, s.right, s.bottom); }
             else v.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
             return in;
         });
-        setContentView(scroll); draw();
     }
+    /** Behind the gear: Spotify, and who made this. */
+    private void openSettings() {
+        LinearLayout page = column(); page.setPadding(dp(20), dp(16), dp(20), dp(32)); TextView head = text("Settings", 28, TEXT, true); if (Build.VERSION.SDK_INT >= 28) head.setAccessibilityHeading(true); page.addView(head);
+        LinearLayout box = card(page); box.addView(text("Spotify Remote", 17, TEXT, true)); spotNote = text("", 14, DIM, false); box.addView(spotNote, gap(2));
+        spotHelp = text("1. Open Spotify's developer page, sign in and create an app. Choose Web API.\n2. As redirect address, enter " + Spotify.BACK + "\n3. Copy the Client ID of your app and paste it here.", 14, DIM, false); spotHelp.setTextIsSelectable(true); box.addView(spotHelp, gap(10));
+        client = new EditText(this); client.setTextColor(TEXT); client.setHintTextColor(DIM); client.setHint("Client ID"); client.setTextSize(16); client.setSingleLine(true); client.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD); client.setBackground(round(0xFF26304A)); client.setPadding(dp(14), dp(12), dp(14), dp(12)); client.setMinHeight(dp(48)); client.setText(store.getString("spotifyClient", "")); box.addView(client, gap(10));
+        spotGo = quiet(""); spotGo.setOnClickListener(v -> spotifyTapped()); box.addView(spotGo, gap(12)); spotMore = quiet("Open Spotify's developer page"); spotMore.setOnClickListener(v -> browse("https://developer.spotify.com/dashboard")); box.addView(spotMore, gap(10));
+        LinearLayout who = card(page); who.addView(text("Credits", 17, TEXT, true));
+        for (String[] r : new String[][]{{"nxtcoreee3", "Creator"}, {"Claude", "AI developer"}, {"Orbit Link " + version(), "Open source under the MIT licence"}}) { who.addView(text(r[0], 17, TEXT, false), gap(12)); who.addView(text(r[1], 14, DIM, false)); }
+        Button code = quiet("See Orbit on GitHub"); code.setOnClickListener(v -> browse("https://github.com/nxtcoreee3/Orbit")); who.addView(code, gap(14));
+        Dialog d = new Dialog(this, R.style.App); Button done = quiet("Done"); done.setOnClickListener(v -> d.dismiss()); page.addView(done, gap(24)); ScrollView all = scroll(page); inset(all); d.setContentView(all); d.setOnDismissListener(v -> settings = null); settings = d; drawSettings(); d.show();
+    }
+    private LinearLayout card(LinearLayout page) { LinearLayout l = column(); l.setBackground(round(CARD)); l.setPadding(dp(16), dp(14), dp(16), dp(16)); page.addView(l, gap(20)); return l; }
+    private String version() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { return ""; } }
+    private void drawSettings() {
+        if (settings == null) return; Spotify s = LinkService.spotify(this); boolean in = s.signedIn(); int ask = in ? View.GONE : View.VISIBLE; spotHelp.setVisibility(ask); client.setVisibility(ask); spotMore.setVisibility(ask); put(spotGo, in ? "Disconnect Spotify" : "Connect Spotify");
+        put(spotNote, !s.error.isEmpty() ? s.error : in ? "Connected. Open Spotify Remote in Beta Projects on your T-Embed. The sound stays where Spotify plays." : "Shows on your T-Embed what is playing and controls it. Spotify wants everybody to use a key of their own. It needs Spotify Premium and takes a few minutes, once.");
+    }
+    private void spotifyTapped() {
+        Spotify s = LinkService.spotify(this); if (s.signedIn()) { s.signOut(); return; }
+        String id = client.getText().toString().trim(); if (!id.matches("[0-9a-zA-Z]{20,64}")) { client.setError("Paste the Client ID first"); return; } browse(s.signIn(id));
+    }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); returned(i); }
+    /** Back from Spotify's sign-in page. */
+    private void returned(Intent i) { Uri u = i == null ? null : i.getData(); if (u != null && "orbitlink".equals(u.getScheme())) LinkService.spotify(this).back(u.getQueryParameter("code"), u.getQueryParameter("state"), u.getQueryParameter("error")); }
     @Override protected void onStart() { super.onStart(); LinkService.onChange = this::draw; LinkService.onPicture = () -> picture.show(LinkService.screen.pixels); LinkService.watch(watch); beat.run(); }
     @Override protected void onStop() { super.onStop(); LinkService.onChange = LinkService.onPicture = null; dial.letGo(); LinkService.watch(false); main.removeCallbacks(beat); }
     private final Runnable beat = new Runnable() { @Override public void run() { draw(); main.postDelayed(this, 500); } };
@@ -192,7 +240,7 @@ public final class MainActivity extends Activity {
         LinkService.Feed f = LinkService.feed; boolean live = on && f == LinkService.Feed.LIVE;
         feed.setVisibility(on ? View.VISIBLE : View.GONE); picture.setVisibility(live ? View.VISIBLE : View.GONE); picture.setKeepScreenOn(live);
         controls.setVisibility(live ? View.VISIBLE : View.GONE); if (!live) dial.letGo(); showTyping(on ? LinkService.typeKind : 0);
-        put(feedNote, note(f)); put(feedButton, f == LinkService.Feed.OFF ? "Show live screen" : "Stop"); feedButton.setVisibility(f == LinkService.Feed.OLD ? View.GONE : View.VISIBLE);
+        drawBeta(on ? LinkService.see : 0); put(feedNote, note(f)); put(feedButton, f == LinkService.Feed.OFF ? "Show live screen" : "Stop"); feedButton.setVisibility(f == LinkService.Feed.OLD ? View.GONE : View.VISIBLE);
         Sensors r = LinkService.readings; if (!on || r == null) return;
         Location l = r.location; boolean mph = "US GB LR MM".contains(Locale.getDefault().getCountry()) && !Locale.getDefault().getCountry().isEmpty();
         put(values[0], l == null ? "Searching" : Math.round(l.getSpeed() * (mph ? 2.23694 : 3.6)) + (mph ? " mph" : " km/h"));
@@ -232,6 +280,55 @@ public final class MainActivity extends Activity {
         typeField.setImeOptions((kind == 1 ? EditorInfo.IME_ACTION_SEND : EditorInfo.IME_ACTION_DONE) | EditorInfo.IME_FLAG_NO_EXTRACT_UI | (kind == 2 ? EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING : 0));
         typeField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(Math.max(1, LinkService.typeMax))}); typing.setVisibility(View.VISIBLE); typeShown = kind;
         typeField.requestFocus(); typeField.post(() -> keys.showSoftInput(typeField, InputMethodManager.SHOW_IMPLICIT));
+    }
+
+    // ---- Beta Projects. The card is there while the program is open on Orbit.
+    private View beta() {
+        beta = column(); beta.setBackground(round(CARD)); beta.setPadding(dp(16), dp(14), dp(16), dp(16)); beta.setVisibility(View.GONE);
+        betaTitle = text("", 17, TEXT, true); beta.addView(betaTitle); betaNote = text("", 14, DIM, false); beta.addView(betaNote, gap(2));
+        songBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); songBar.setMax(1000); beta.addView(songBar, gap(10));
+        betaGo = quiet(""); betaGo.setTextColor(INK); betaGo.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), round(BLUE), null)); betaGo.setOnClickListener(v -> betaTapped()); beta.addView(betaGo, gap(12)); return beta;
+    }
+    private void drawBeta(int see) {
+        drawSettings();
+        beta.setVisibility(see == LinkService.NOTHING ? View.GONE : View.VISIBLE); if (see == LinkService.NOTHING) return;
+        Outbox box = LinkService.songs(); boolean in = see == LinkService.SPOTIFY && LinkService.spotify(this).signedIn(), sending = box != null && !box.songs.isEmpty();
+        songBar.setVisibility(see == LinkService.SONGS && sending ? View.VISIBLE : View.GONE); betaGo.setVisibility(in ? View.GONE : View.VISIBLE);
+        switch (see) {
+            case LinkService.CAMERA: put(betaTitle, "Phone Camera"); put(betaNote, "Your T-Embed shows what your camera sees. Photos and videos are saved in your gallery, in the album Orbit."); put(betaGo, "Start camera"); break;
+            case LinkService.SCREEN_SHARE: put(betaTitle, "Screen Mirror"); put(betaNote, "Your T-Embed shows everything on this phone's screen, also messages that pop up."); put(betaGo, LinkService.sharing() ? "Stop sharing" : "Share screen"); break;
+            case LinkService.SONGS:
+                put(betaTitle, "Add music"); songBar.setProgress(box == null ? 0 : Math.round(box.progress() * 1000)); int more = box == null ? 0 : box.songs.size() - 1;
+                put(betaNote, copying ? "Opening the files." : sending ? "Sending " + box.songs.peek().name() + (more > 0 ? ". " + more + " more to go." : ".") : box != null && box.problem != 0 ? problem(box.problem) : box != null && box.saved > 0 ? (box.saved == 1 ? "The song is" : box.saved + " songs are") + " on your T-Embed." : "MP3 and WAV files go to the SD card in your T-Embed. A song takes a minute or two over Bluetooth.");
+                put(betaGo, sending ? "Cancel" : "Choose songs"); break;
+            default: put(betaTitle, "Spotify Remote"); put(betaNote, in ? "Connected. Your T-Embed shows what is playing and controls it." : "Connect Spotify once in Settings, the gear at the top."); put(betaGo, "Connect in Settings");
+        }
+    }
+    private static String problem(int p) {
+        switch (p) {
+            case Outbox.NO_CARD: return "There is no SD card in your T-Embed."; case Outbox.CARD_FULL: return "The SD card in your T-Embed is full."; case Outbox.NOT_A_SONG: return "That file is not an MP3 or WAV file Orbit can play.";
+            case Outbox.NO_ANSWER: return "Your T-Embed did not answer. Try again."; case Outbox.CLOSED: return "iPod Mode was closed before the song was finished."; default: return "The song could not be saved. Try again.";
+        }
+    }
+    private void betaTapped() {
+        try {
+            switch (LinkService.see) {
+                case LinkService.CAMERA: startActivity(new Intent(this, CameraActivity.class)); break;
+                case LinkService.SCREEN_SHARE: if (LinkService.sharing()) LinkService.stopSharing(); else startActivityForResult(getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(), SHARE); break;
+                case LinkService.SONGS: if (LinkService.songs() != null && !LinkService.songs().songs.isEmpty()) LinkService.cancelSongs(); else startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK); break;
+                case LinkService.SPOTIFY: openSettings(); break;
+                default:
+            }
+        } catch (ActivityNotFoundException e) { put(betaNote, "This phone has no app for that."); }
+        draw();
+    }
+    private void browse(String url) { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (ActivityNotFoundException e) { Toast.makeText(this, "This phone has no browser.", Toast.LENGTH_LONG).show(); } }
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code == SHARE) { if (result == RESULT_OK && data != null) startForegroundService(new Intent(this, LinkService.class).setAction(LinkService.MIRROR).putExtra("result", result).putExtra("data", data)); else LinkService.report(2, 1, 0, 0); return; }
+        if (code != PICK || result != RESULT_OK || data == null) return;
+        List<Uri> files = new ArrayList<>(); if (data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++) files.add(data.getClipData().getItemAt(i).getUri()); else if (data.getData() != null) files.add(data.getData());
+        copying = true; new Thread(() -> { for (Uri u : files) { Outbox.Song s = PickedSong.open(this, u); if (s != null) main.post(() -> LinkService.addSong(s)); } main.post(() -> { copying = false; draw(); }); }).start();
     }
 
     private View tile(String name, int i) {
