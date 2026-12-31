@@ -113,7 +113,20 @@ void setBright(uint8_t b) { lcd.setBrightness(b); }
 
 void flush() {
   if (haveBack) {
+    static bool sent = false;                                   // `back` holds what the screen shows
+    int y0 = 0, y1 = H - 1;
+    if (cfg.still && sent) {                                    // static mode: find the rows that changed and send only those
+      const uint8_t *n = (const uint8_t*)cv.getBuffer(), *o = (const uint8_t*)back.getBuffer(); const size_t row = W * 2;
+      while (y0 < H && !memcmp(n + y0 * row, o + y0 * row, row)) y0++;
+      if (y0 == H) return;                                      // nothing new to show
+      while (!memcmp(n + y1 * row, o + y1 * row, row)) y1--;
+    }
     lcd.waitDMA();                                              // let the previous transfer finish (usually already done)
+    if (y0 || y1 < H - 1) {
+      memcpy((uint8_t*)back.getBuffer() + y0 * W * 2, (const uint8_t*)cv.getBuffer() + y0 * W * 2, (size_t)(y1 - y0 + 1) * W * 2);
+      lcd.setClipRect(0, y0, W, y1 - y0 + 1); back.pushSprite(0, 0); lcd.clearClipRect(); return;
+    }
+    sent = true;
     memcpy(back.getBuffer(), cv.getBuffer(), (size_t)W * H * 2);
     back.pushSprite(0, 0);                                      // starts a DMA from the back-buffer; cv is free to draw again
   } else {
@@ -125,7 +138,7 @@ void save() {
   prefs.putUChar("bri", cfg.bright); prefs.putUChar("vol", cfg.volume);
   prefs.putBool("led", cfg.leds); prefs.putBool("mph", cfg.mph);
   prefs.putBool("onb", cfg.onboarded); prefs.putUInt("seen2", cfg.seen); prefs.putBool("phone", cfg.phone);
-  prefs.putUChar("lfx", cfg.lightFx); prefs.putUChar("lbri", cfg.lightBri); prefs.putFloat("lhue", cfg.lightHue); prefs.putBool("aod", cfg.aod);
+  prefs.putUChar("lfx", cfg.lightFx); prefs.putUChar("lbri", cfg.lightBri); prefs.putFloat("lhue", cfg.lightHue); prefs.putBool("aod", cfg.aod); prefs.putBool("still", cfg.still);
 }
 
 bool sdBegin() {
@@ -151,7 +164,7 @@ void begin() {
   cfg.bright = prefs.getUChar("bri", 200); cfg.volume = prefs.getUChar("vol", 6);
   cfg.leds = prefs.getBool("led", true); cfg.mph = prefs.getBool("mph", false);
   cfg.onboarded = prefs.getBool("onb", false); cfg.seen = prefs.getUInt("seen2", 0); cfg.phone = prefs.getBool("phone", false);
-  cfg.lightFx = prefs.getUChar("lfx", 0); cfg.lightBri = prefs.getUChar("lbri", 10); cfg.lightHue = prefs.getFloat("lhue", .5f); cfg.aod = prefs.getBool("aod", true);
+  cfg.lightFx = prefs.getUChar("lfx", 0); cfg.lightBri = prefs.getUChar("lbri", 10); cfg.lightHue = prefs.getFloat("lhue", .5f); cfg.aod = prefs.getBool("aod", true); cfg.still = prefs.getBool("still", false);
 
   SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI);  // before the LCD: this resets the SPI block
   lcd.init();

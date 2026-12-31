@@ -50,7 +50,7 @@ bool ready(In& in) {
   if (!alive() && phone::enabled()) { spinner(160, 46, cur->col); message(phone::linked() ? "Your phone is finding its position" : "Waiting for your phone", phone::linked() ? "Go outside or near a window. Press the dial for a demo." : "Open Orbit Link on your phone and tap Connect. A GPS module works too. Press the dial for a demo.", cur->col); }
   else if (!alive()) message("This board has no GPS inside", "Turn the dial to use your phone's GPS. Or plug a GPS module into the side port: TX to pin 44, RX to 43, 3.3V and GND. Press the dial for a demo.", WARN);
   else {
-    draw3d(cur->mesh, 70, 88, 34, t * 1.2f, -.3f); text(136, 44, "GPS found", GOOD, F_B); text(136, 66, "Waiting for a position...", TXT, F_M);
+    draw3d(cur->mesh, 70, 88, 36, sway(), .22f); text(136, 44, "GPS found", GOOD, F_B); text(136, 66, "Waiting for a position...", TXT, F_M);
     textf(136, 86, DIM, F_M, lgfx::top_left, "%d satellites in view", (int)sats.size()); text(136, 108, "Go outside or to a window. The", DIM, F_S); text(136, 120, "first time can take a few minutes.", DIM, F_S);
   }
   int q = (int)(t * 6) % 8; for (int i = 0; i < LEDS; i++) hw::led(i, i == q ? WARN : 0); hw::ledShow(); return false;
@@ -69,8 +69,6 @@ void appSpeed() {
     float k = hw::cfg.mph ? .621371f : 1, v = gps::speed(); if (v < 1.2f) v = 0; s += (v * k - s) * ease(.12f);
     float want = s < 50 ? 60 : s < 110 ? 120 : s < 220 ? 240 : 480; full += (want - full) * ease(.08f);
     float q = constrain(s / full, 0.f, 1.f); const int cx = 104, cy = 104; Col c = q < .5f ? mix(0x36E0B0u, WARN, q * 2) : mix(WARN, 0xFF4D4Du, q * 2 - 1);
-    // streaks that run faster with speed
-    for (int i = 0; i < 10; i++) { float z = fmodf(t * (q * 3) + i * .1f, 1); int y = 28 + (i * 37) % 124; if (q > .02f) cv.drawFastHLine(190 + z * 130, y, 4 + q * 26, mix(BG, c, .25f)); }
     cv.fillArc(cx, cy, 72, 60, 150, 390, PANEL); if (q > .004f) cv.fillArc(cx, cy, 72, 60, 150, 150 + q * 240, c);
     for (int i = 0; i <= 6; i++) { float a = (150 + i * 40) * DEG_TO_RAD; cv.drawLine(cx + cosf(a) * 57, cy + sinf(a) * 57, cx + cosf(a) * 51, cy + sinf(a) * 51, DIM); textf(cx + cosf(a) * 42, cy + sinf(a) * 42 - 4, DIM, F_S, lgfx::top_center, "%d", (int)(want * i / 6 + .5f)); }
     float a = (150 + q * 240) * DEG_TO_RAD, nx = -sinf(a) * 3, ny = cosf(a) * 3; cv.fillTriangle(cx + nx, cy + ny, cx - nx, cy - ny, cx + cosf(a) * 66, cy + sinf(a) * 66, 0xFFFFFFu); cv.fillCircle(cx, cy, 7, c);
@@ -84,26 +82,26 @@ void appSpeed() {
 
 void appGps() {
   gps::begin(); int page = 0; In in; Mesh globe; globe.ball({0, 0, 0}, 1, 18, 12, 0x2F7BE8, 0x2563C4);
-  while (frame(in, "Turn: next page    Top button: back")) {
+  while (frame(in, "Turn: next page")) {
     if (!gps::ready(in)) { present(); continue; } page = ((page + in.turn) % 3 + 3) % 3;
     if (page == 0) {
-      const int cx = 84, cy = 92; for (int r = 1; r <= 3; r++) cv.drawCircle(cx, cy, r * 20, LINE); cv.drawFastHLine(cx - 60, cy, 120, LINE); cv.drawFastVLine(cx, cy - 60, 120, LINE); text(cx, 26, "N", TXT, F_S, lgfx::top_center);
+      const int cx = 84, cy = 92; for (int r = 1; r <= 3; r++) cv.drawCircle(cx, cy, r * 20, LINE); cv.drawFastHLine(cx - 60, cy, 120, LINE); cv.drawFastVLine(cx, cy - 60, 120, LINE); cv.fillRect(cx - 6, 27, 13, 11, BG); text(cx, 27, "N", TXT, F_S, lgfx::top_center);
       std::vector<Sat> l = gps::sats; if (gps::demo) { l.clear(); for (int i = 0; i < 9; i++) l.push_back({'P', (uint8_t)(i * 3 + 2), (uint8_t)(15 + i * 31 % 70), (uint8_t)(18 + i * 13 % 28), (uint16_t)((int)(i * 77 + t * 2) % 360), 0}); }
       int strong = 0; for (auto& s : l) { float r = (90 - std::min<int>(s.el, 90)) / 90.f * 60, a = s.az * DEG_TO_RAD; Col c = s.snr > 30 ? GOOD : s.snr > 15 ? WARN : BAD; if (s.snr > 15) strong++; cv.fillCircle(cx + sinf(a) * r, cy - cosf(a) * r, 4, c); }
-      if (gps::ph()) { PhoneGps g = phone::gps(); float r = 6 + std::min(54.f, std::max(0.f, g.acc)); cv.fillCircle(cx, cy, r, mix(BG, GOOD, .25f)); cv.drawCircle(cx, cy, r, GOOD); cv.fillCircle(cx, cy, 5 + sinf(t * 4), WARN); text(170, 40, "Phone GPS", TXT, F_B); textf(170, 62, GOOD, F_M, lgfx::top_left, "Accurate to %.0f m", std::max(0.f, g.acc)); text(170, 90, "Phones do not share", DIM, F_S); text(170, 102, "their satellite list. The", DIM, F_S); text(170, 114, "circle shows accuracy.", DIM, F_S); } else {
+      if (gps::ph()) { PhoneGps g = phone::gps(); float r = 6 + std::min(54.f, std::max(0.f, g.acc)); cv.fillCircle(cx, cy, r, mix(BG, GOOD, .25f)); cv.drawCircle(cx, cy, r, GOOD); cv.fillCircle(cx, cy, 5, WARN); text(170, 40, "Phone GPS", TXT, F_B); textf(170, 62, GOOD, F_M, lgfx::top_left, "Accurate to %.0f m", std::max(0.f, g.acc)); text(170, 90, "Phones do not share", DIM, F_S); text(170, 102, "their satellite list. The", DIM, F_S); text(170, 114, "circle shows accuracy.", DIM, F_S); } else {
       textf(170, 32, TXT, F_B, lgfx::top_left, "%d satellites", (int)l.size()); textf(170, 52, DIM, F_M, lgfx::top_left, "%d strong signals", strong);
-      for (size_t i = 0; i < l.size() && i < 16; i++) { int h = l[i].snr * 62 / 50; Col c = l[i].snr > 30 ? GOOD : l[i].snr > 15 ? WARN : BAD; cv.fillRect(170 + i * 9, 138 - h, 7, h + 1, c); }
-      text(170, 143, "Taller = clearer", DIM, F_S); }
+      for (size_t i = 0; i < l.size() && i < 16; i++) { int h = l[i].snr * 66 / 50; Col c = l[i].snr > 30 ? GOOD : l[i].snr > 15 ? WARN : BAD; cv.fillRect(170 + i * 9, 148 - h, 7, h + 1, c); }
+      }
     } else if (page == 1) {
-      draw3d(globe, 70, 90, 50, -gps::lon() * DEG_TO_RAD + sinf(t * .5f) * .15f, gps::lat() * DEG_TO_RAD * .6f); cv.fillCircle(70, 84, 4 + sinf(t * 5) * 1.5f, WARN); cv.drawCircle(70, 84, 6 + fmodf(t * 12, 14), WARN);
+      draw3d(globe, 70, 90, 50, -gps::lon() * DEG_TO_RAD + anim(sinf(t * .5f) * .15f), gps::lat() * DEG_TO_RAD * .6f); cv.fillCircle(70, 84, 4, WARN); cv.drawCircle(70, 84, 7 + ripple(.9f, 0, 1) * 12, WARN);
       text(142, 32, "You are here", TXT, F_B); textf(142, 54, cur->col, F_L, lgfx::top_left, "%.5f", gps::lat()); textf(142, 76, cur->col, F_L, lgfx::top_left, "%.5f", gps::lon());
       textf(142, 102, DIM, F_M, lgfx::top_left, "Height  %.0f m", gps::ph() ? (double)phone::gps().alt : gps::demo ? 35.0 : gps::nmea.altitude.meters()); if (!gps::ph() && gps::nmea.time.isValid()) textf(142, 119, DIM, F_M, lgfx::top_left, "UTC  %02d:%02d:%02d", gps::nmea.time.hour(), gps::nmea.time.minute(), gps::nmea.time.second()); if (gps::ph()) textf(142, 119, DIM, F_M, lgfx::top_left, "Accurate to  %.0f m", phone::gps().acc); else textf(142, 136, DIM, F_M, lgfx::top_left, "Accuracy index  %.1f", gps::demo ? 0.9 : gps::nmea.hdop.hdop());
     } else {
       float k = hw::cfg.mph ? .621371f : 1; const char* u = hw::cfg.mph ? "mi" : "km"; static const char* n[] = {"Distance", "Moving time", "Average", "Top speed"}; char v[4][20]; float hrs = gps::moveMs / 3.6e6f;
       snprintf(v[0], 20, "%.2f %s", gps::km * k, u); snprintf(v[1], 20, "%lu:%02lu", (unsigned long)gps::moveMs / 60000, (unsigned long)gps::moveMs / 1000 % 60); snprintf(v[2], 20, "%.1f %s/h", hrs > .002f ? gps::km * k / hrs : 0, u); snprintf(v[3], 20, "%.0f %s/h", gps::top * k, u);
-      for (int i = 0; i < 4; i++) { int x = 8 + (i & 1) * 154, y = 28 + (i / 2) * 62; panel(x, y, 150, 57, PANEL); text(x + 12, y + 9, n[i], DIM, F_M); text(x + 12, y + 28, v[i], TXT, F_BB); }
+      for (int i = 0; i < 4; i++) { int x = 8 + (i & 1) * 154, y = 28 + (i / 2) * 60; panel(x, y, 150, 56, PANEL); text(x + 12, y + 9, n[i], DIM, F_M); text(x + 12, y + 28, v[i], TXT, F_BB); }
     }
-    for (int i = 0; i < 3; i++) cv.fillCircle(296 + i * 7, 30, 2, i == page ? cur->col : LINE); demoTag(); hw::ledFill(mix(0, cur->col, .3f)); hw::ledShow(); present();
+    for (int i = 0; i < 3; i++) cv.fillCircle(153 + i * 7, 153, 2, i == page ? cur->col : LINE); demoTag(); hw::ledFill(mix(0, cur->col, .3f)); hw::ledShow(); present();
   }
   gps::end();
 }

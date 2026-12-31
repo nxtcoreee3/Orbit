@@ -65,7 +65,7 @@ void appSpectrum() {
       cv.drawFastHLine(x, 108 - ph, 3, WARN);
     }
     cv.drawFastVLine(X0 + best * 4 + 1, 42, 68, mix(BG, WARN, .5f));
-    fall.pushSprite(&cv, X0, 114);
+    fall.pushSprite(&cv, X0, 115);
     hw::ledMeter((pk[best] + 100) / 60.f, cur->col, 0xFFFFFF);
     static float sink = 0; if ((sink += dt) > 1.5f) { sink = 0; for (auto& p : pk) if (p > -110) p--; }
     present();
@@ -103,7 +103,7 @@ void appListen() {
   lGate = 0; cc::setMode(mode); cc::rx(tuned);
   if (!sampler::start(listenSink)) return;
   In in;
-  while (frame(in, "Turn: adjust    Press: next control    Top button: back")) {
+  while (frame(in, "Turn: adjust    Press: next control")) {
     if (in.click) field = (field + 1) % 5;
     if (in.turn) {
       bool retune = true;
@@ -258,7 +258,7 @@ void appRecorder() {
   auto arm = [&] { cc::setMode(RF_OOK, true); cc::rx(freqs[fi]); delay(4); ringHead = 0; runLen = 0; runLvl = false; noise = std::min(-80, cc::rssi()); trig = 0; sampler::start(recSink); st = WAIT; };
   In in;
   for (;;) {
-    const char* hint = st == MENU ? "Turn: frequency    Press: record    Top button: back" : st == WAIT ? "Press your remote now    Top button: cancel" : "Turn: choose    Press: select    Top button: back";
+    const char* hint = st == MENU ? (sel < 5 ? "Turn: frequency    Press: record" : "Turn: frequency    Press: open") : st == WAIT ? "Press your remote now    Top button: cancel" : "Turn: choose    Press: select";
     if (!frame(in, hint)) {
       if (st == WAIT) { sampler::stop(); cc::idle(); }
       if (st == MENU || hw::remoteLaunch >= 0) break;
@@ -274,7 +274,7 @@ void appRecorder() {
         if (i < 5) { textf(x + 49, y + 9, on ? BG : TXT, F_B, lgfx::top_center, "%.2f", freqs[i]); static const char* nm[] = {"most remotes", "US / Asia", "EU alarms", "US sensors", "US garage"}; text(x + 49, y + 30, nm[i], on ? BG : DIM, F_S, lgfx::top_center); }
         else { text(x + 49, y + 9, "Saved", on ? BG : TXT, F_B, lgfx::top_center); text(x + 49, y + 30, "from SD card", on ? BG : DIM, F_S, lgfx::top_center); }
       }
-      text(160, 137, "Use this only with remotes and devices you own.", DIM, F_S, lgfx::top_center);
+      text(160, 137, "Only use remotes you own.", DIM, F_S, lgfx::top_center);
       if (in.click) {
         if (sel < 5) { tuned = freqs[fi]; arm(); }
         else {
@@ -291,7 +291,7 @@ void appRecorder() {
       if (!trig) { noise = std::min(-78.f, noise + (r - noise) * .05f); if (hot) { trig = now; uint32_t h = ringHead; int64_t back = 0; startIdx = h; while (startIdx && h - startIdx < RING / 2 && back < 60000) { startIdx--; back += abs(ringBuf[startIdx & (RING - 1)]); } } }
       if (hot) lastHot = now;
       float q = constrain((r + 105) / 65.f, 0.f, 1.f);
-      for (int i = 0; i < 4; i++) { float g = fmodf(t * .8f + i * .25f, 1); cv.drawCircle(160, 82, 14 + g * 42, mix(cur->col, BG, g)); }
+      for (int i = 0; i < 4; i++) { float g = ripple(.8f, i, 4); cv.drawCircle(160, 82, 14 + g * 42, mix(cur->col, BG, g)); }
       cv.fillCircle(160, 82, 14 + q * 16, trig ? BAD : cur->col);
       textf(160, 134, TXT, F_M, lgfx::top_center, trig ? "Recording..." : "Listening on %.2f MHz", freqs[fi]);
       hw::ledMeter(q, trig ? BAD : cur->col, 0xFFFFFF);
@@ -350,7 +350,7 @@ void app24() {
     return;
   }
   nrf::begin(); static float lv[126]; memset(lv, 0, sizeof lv); int mark = 37;
-  while (frame(in, "Turn: move marker    Top button: back")) {
+  while (frame(in, "Turn: move marker")) {
     mark = constrain(mark + in.turn, 0, 125);
     for (int pass = 0; pass < 3; pass++) for (int c = 0; c < 126; c++) lv[c] += ((nrf::busy(c) ? 1.f : 0.f) - lv[c]) * ease(.07f);
     static const int wc[3] = {12, 37, 62};
@@ -358,8 +358,8 @@ void app24() {
     float sum = 0;
     for (int c = 0; c < 126; c++) { float q = powf(lv[c], .6f); sum += lv[c]; int h = 2 + q * 72, x = 8 + c * 2.4f; cv.fillRect(x, 132 - h, 2, h, c == mark ? 0xFFFFFFu : mix(cur->col, WARN, q)); }
     int f = 2400 + mark;
-    textf(12, 26, TXT, F_M, lgfx::top_left, "%d MHz  busy %d%%", f, (int)(lv[mark] * 100));
-    const char* w = mark == 2 || mark == 26 || mark == 80 ? "Bluetooth adverts" : mark > 83 ? "Drones, mice, other" : "WiFi, Bluetooth, mice";
+    textf(12, 26, TXT, F_M, lgfx::top_left, "%d MHz, %d%% busy", f, (int)(lv[mark] * 100));
+    const char* w = mark == 2 || mark == 26 || mark == 80 ? "Bluetooth" : mark > 83 ? "Mice, drones" : "WiFi, Bluetooth";
     text(312, 26, w, cur->col, F_M, lgfx::top_right);
     textf(160, 139, DIM, F_M, lgfx::top_center, "The air is %s right now", sum < 3 ? "quiet" : sum < 12 ? "lightly used" : "busy");
     hw::ledMeter(sum / 25, cur->col, WARN); present();

@@ -97,7 +97,7 @@ void appOrbitNet() {
   gFreq = freqs::activeMhz();           // push-to-talk on whichever frequency you picked in Frequencies
   rxStart();
   const int TOTAL = NPRE + 1;           // item 0 = the frequency chooser, 1..NPRE = preset messages
-  while (frame(in, "Turn: choose   Press: send, or change freq   Top button: back")) {
+  while (frame(in, sel ? "Turn: choose    Press: send" : "Turn: choose    Press: next channel")) {
     if (in.turn) sel = ((sel + in.turn) % TOTAL + TOTAL) % TOTAL;
     if (in.click) {
       if (sel == 0) {                   // step to the next saved frequency and re-tune
@@ -111,22 +111,15 @@ void appOrbitNet() {
         rxStart();
       }
     }
-    textf(12, 22, DIM, F_S, lgfx::top_left, "You are Orbit-%02X", myId);
-    if (millis() - sentAt < 1500) text(160, 21, "Sent!", GOOD, F_B, lgfx::top_center);
-    textf(308, 22, GOOD, F_S, lgfx::top_right, "%.2f MHz", gFreq);
-    // inbox
+    { bool on = sel == 0; panel(8, 27, 304, 22, on ? cur->col : PANEL);  // the channel (item 0)
+      freqs::Entry e = freqs::get(freqs::active()); clipText(16, 31, 160, e.name, on ? BG : TXT, F_M);
+      textf(304, 31, on ? BG : DIM, F_M, lgfx::top_right, "%.2f MHz", gFreq); }
     std::vector<Msg> l; xSemaphoreTake(mx, portMAX_DELAY); l = inbox; xSemaphoreGive(mx);
-    panel(8, 38, 304, 60, PANEL);
-    if (l.empty()) text(160, 60, "No messages yet. Waiting...", DIM, F_M, lgfx::top_center);
-    else { int shown = std::min((int)l.size(), 3); for (int i = 0; i < shown; i++) { const Msg& m = l[l.size() - shown + i]; int y = 42 + i * 18; textf(16, y, cur->col, F_S, lgfx::top_left, "%02X:", m.id); clipText(44, y, 210, m.text, TXT, F_S); textf(306, y, DIM, F_S, lgfx::top_right, "%lus", (unsigned long)((millis() - m.at) / 1000)); } }
-    // frequency chooser (item 0)
-    { bool on = sel == 0; panel(8, 102, 304, 16, on ? cur->col : PANEL);
-      freqs::Entry e = freqs::get(freqs::active());
-      textf(14, 103, on ? BG : TXT, F_S, lgfx::top_left, "Freq: %s", e.name);
-      textf(306, 103, on ? BG : DIM, F_S, lgfx::top_right, "press to change"); }
-    // preset message chips (items 1..NPRE)
-    for (int i = 0; i < NPRE; i++) { int x = 8 + (i % 4) * 76, y = 124 + (i / 4) * 18; bool on = (sel - 1) == i; panel(x, y, 72, 16, on ? cur->col : PANEL); text(x + 36, y + 1, PRESETS[i], on ? BG : TXT, F_S, lgfx::top_center); }
-    for (int i = 0; i < LEDS; i++) hw::led(i, mix(0, cur->col, .1f + .4f * powf(.5f + .5f * sinf(t * 2 - i * .785f), 2))); hw::ledShow();
+    if (millis() - sentAt < 1500) text(160, 74, "Sent", GOOD, F_B, lgfx::top_center);
+    else if (l.empty()) { text(160, 66, "No messages yet", TXT, F_M, lgfx::top_center); textf(160, 84, DIM, F_S, lgfx::top_center, "You are Orbit-%02X", myId); }
+    else { int shown = std::min((int)l.size(), 3); for (int i = 0; i < shown; i++) { const Msg& m = l[l.size() - shown + i]; int y = 55 + i * 17; textf(16, y, cur->col, F_M, lgfx::top_left, "%02X", m.id); clipText(44, y, 206, m.text, TXT, F_M); textf(304, y + 2, DIM, F_S, lgfx::top_right, "%lus", (unsigned long)((millis() - m.at) / 1000)); } }
+    for (int i = 0; i < NPRE; i++) { int x = 8 + (i % 4) * 77, y = 110 + (i / 4) * 23; bool on = (sel - 1) == i; panel(x, y, 73, 20, on ? cur->col : PANEL); text(x + 36, y + 5, PRESETS[i], on ? BG : TXT, F_S, lgfx::top_center); }  // messages (items 1..NPRE)
+    glow(cur->col, .1f, .5f, 2);
     present();
   }
   rxStop();

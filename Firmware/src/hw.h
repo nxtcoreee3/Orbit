@@ -61,6 +61,7 @@ struct Settings {
   uint8_t lightBri = 10;             // 1..10 overall brightness of the ambient light effect
   float lightHue = .5f;              // colour for the Colour-picker effect
   bool aod = true;                   // screen saver / always-on display when idle
+  bool still = false;                // static mode: models hold still, no effects, only what changed is redrawn
 };
 
 struct In { int turn = 0; bool click = false, back = false, hold = false; };  // hold = help, from the USB console only

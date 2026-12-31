@@ -49,23 +49,39 @@ void Mesh::cyl(V3 a, V3 b, float ra, float rb, int n, Col c, Col cap) {
     }
   }
 }
-void Mesh::ball(V3 c, float r, int nu, int nv, Col a, Col b) {
-  auto at = [&](int i, int j) { float th = j * 3.1416f / nv, ph = i * 6.2832f / nu;
-    return V3{c.x + r * sinf(th) * cosf(ph), c.y - r * cosf(th), c.z + r * sinf(th) * sinf(ph)}; };
+// An egg shape. The colour runs smoothly from `top` to `bot`. rz tilts it in the picture plane, ry turns it around the upright axis.
+void Mesh::blob(V3 c, V3 r, int nu, int nv, Col top, Col bot, float rz, float ry) {
+  float cz = cosf(rz), sz = sinf(rz), cy = cosf(ry), sy = sinf(ry);
+  auto at = [&](int i, int j) { float th = j * 3.1416f / nv, ph = i * 6.2832f / nu, x = r.x * sinf(th) * cosf(ph), y = -r.y * cosf(th), z = r.z * sinf(th) * sinf(ph);
+    float x1 = x * cz - y * sz, y1 = x * sz + y * cz; return V3{c.x + x1 * cy + z * sy, c.y + y1, c.z - x1 * sy + z * cy}; };
   for (int j = 0; j < nv; j++) for (int i = 0; i < nu; i++)
-    quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), c, (i + j) & 1 ? a : b);
+    quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), c, mix(top, bot, (j + .5f) / nv));
 }
+void Mesh::ball(V3 c, float r, int nu, int nv, Col top, Col bot) { blob(c, {r, r, r}, nu, nv, top, bot); }
 void Mesh::torus(V3 c, float R, float r, int n, int m, Col a, Col b, float g0, float g1, bool flat) {
   auto at = [&](float g, float h) { float q = R + r * cosf(h), x = q * cosf(g), y = q * sinf(g), z = r * sinf(h);
     return flat ? V3{c.x + x, c.y + z, c.z + y} : V3{c.x + x, c.y + y, c.z + z}; };
+  auto core = [&](float g) { return flat ? V3{c.x + R * cosf(g), c.y, c.z + R * sinf(g)} : V3{c.x + R * cosf(g), c.y + R * sinf(g), c.z}; };
   for (int i = 0; i < n; i++) {
     float g = g0 + (g1 - g0) * i / n, h = g0 + (g1 - g0) * (i + 1) / n, mid = (g + h) / 2;
-    V3 o = flat ? V3{c.x + R * cosf(mid), c.y, c.z + R * sinf(mid)} : V3{c.x + R * cosf(mid), c.y + R * sinf(mid), c.z};
     for (int j = 0; j < m; j++) {
       float p = (j + .5f) * 6.2832f / m, q = (j + 1.5f) * 6.2832f / m;
-      quad(at(g, p), at(h, p), at(h, q), at(g, q), o, i & 1 ? a : b);
+      quad(at(g, p), at(h, p), at(h, q), at(g, q), core(mid), mix(a, b, .5f + .5f * sinf(mid)));
     }
   }
+  if (g1 - g0 < 6.28f) for (int e = 0; e < 2; e++) {  // an open arc gets closed ends
+    float g = e ? g1 : g0; V3 in = core(e ? g1 - .1f : g0 + .1f), mid = core(g);
+    for (int j = 0; j < m; j += 2) { float k = 6.2832f / m; quad(mid, at(g, (j + .5f) * k), at(g, (j + 1.5f) * k), at(g, (std::min(j + 2, m) + .5f) * k), in, mix(a, b, .5f + .5f * sinf(g))); }
+  }
+}
+// A box with round corners and a bevelled front edge, so it catches the light. r = corner radius.
+void Mesh::rbox(float cx, float cy, float cz, float sx, float sy, float sz, float r, Col c, float rz, float bev) {
+  const int S = 3, N = 4 * (S + 1); r = std::min(r, std::min(sx, sy) * .5f); bev = std::min(bev, std::min(r, sz * .4f)); float cs = cosf(rz), sn = sinf(rz);
+  auto at = [&](int i, float in, float z) { i = (i + N) % N; int q = i / (S + 1); float g = (q + (i % (S + 1)) / (float)S) * 1.5708f - 1.5708f;
+    float x = (q == 0 || q == 1 ? 1 : -1) * (sx / 2 - r) + (r - in) * cosf(g), y = (q == 1 || q == 2 ? 1 : -1) * (sy / 2 - r) + (r - in) * sinf(g); return V3{cx + x * cs - y * sn, cy + x * sn + y * cs, cz + z}; };
+  V3 o = {cx, cy, cz}; float f = -sz / 2, b = sz / 2; Col edge = mix(c, 0xFFFFFF, .22f), side = mix(c, 0, .14f);
+  for (int i = 0; i < N; i++) { quad(at(i, bev, f), at(i + 1, bev, f), at(i + 1, 0, f + bev), at(i, 0, f + bev), o, edge); quad(at(i, 0, f + bev), at(i + 1, 0, f + bev), at(i + 1, 0, b), at(i, 0, b), o, side); }
+  for (int i = 0; i < N / 2 - 1; i++) { quad(at(i, bev, f), at(i + 1, bev, f), at(N - 2 - i, bev, f), at(N - 1 - i, bev, f), o, c); quad(at(i, 0, b), at(i + 1, 0, b), at(N - 2 - i, 0, b), at(N - 1 - i, 0, b), o, side); }
 }
 
 namespace ui {
@@ -145,7 +161,9 @@ static void IRAM_ATTR render(const Surface& to, const Mesh& m, float cx, float c
     V3 n = turn(f.n);
     float d = std::max(0.f, dot(n, L)) * NU, s = std::max(0.f, dot(n, HL)) * NU;
     float s2 = s * s, s4 = s2 * s2, s16 = s4 * s4; s16 *= s16; s = s16 * s4 * s2 * .30f;  // s to the power 22
-    Col c = mix(mix(0x05070F, f.c & 0xFFFFFF, (.30f + .78f * d) * light), 0xFFFFFF, s * light);
+    float rim = 1 + std::min(0.f, n.z * NU); rim = rim * rim * rim * .16f;                // a soft sky-blue edge separates the model from the dark
+    float sky = .46f - .10f * n.y * NU;                                                   // more light from above than from below
+    Col c = mix(mix(mix(0x05070F, f.c & 0xFFFFFF, (sky + .68f * d) * light), 0xA9C8FF, rim * light), 0xFFFFFF, s * light);
     int x[4], y[4];
     for (int k = 0; k < 4; k++) { V3 q = turn(f.p[k]); float w = size * D / (D * 4096 + q.z); x[k] = (int)floorf(cx + q.x * w + .5f); y[k] = (int)floorf(cy + q.y * w + .5f); }
     if (f.c & 0x80000000u) fillQuadA(to, x, y, c, 140); else fillQuad(to, x, y, pixel(c));
@@ -154,15 +172,22 @@ static void IRAM_ATTR render(const Surface& to, const Mesh& m, float cx, float c
 void draw3d(const Mesh& m, float cx, float cy, float size, float yaw, float pitch, float roll, float light) {
   render({(uint16_t*)cv.getBuffer(), W, H}, m, cx, cy, size, yaw, pitch, roll, light);
 }
-// The tiny icon in the title bar: redrawn 12 times a second, copied the rest of the time.
+// The tiny icon in the title bar: drawn once when a program opens, then copied.
 static void titleIcon() {
-  static uint16_t px[26 * 20]; static App* of = nullptr; static float at = 0;
-  if (of != cur || t - at > .08f || t < at) {
-    of = cur; at = t; uint16_t bg = pixel(PANEL); for (auto& p : px) p = bg;
-    render({px, 26, 20}, cur->mesh, 13, 10, 7, t * 1.5f, -.35f, 0, 1);
+  static uint16_t px[26 * 20]; static App* of = nullptr;
+  if (of != cur) {
+    of = cur; uint16_t bg = pixel(PANEL); for (auto& p : px) p = bg;
+    render({px, 26, 20}, cur->mesh, 13, 10, 7.5f, .35f, .2f, 0, 1.15f);
   }
   uint16_t* b = (uint16_t*)cv.getBuffer(); if (!b) return;
   for (int y = 0; y < 20; y++) memcpy(b + (y + 1) * W + 1, px + y * 26, 52);
+}
+
+float sway(float amount) { return anim(sinf(t * .9f) * amount, .35f); }
+float ripple(float speed, int i, int n) { return hw::cfg.still ? (i + 1.f) / (n + 1) : fmodf(t * speed + (float)i / n, 1); }
+void glow(Col c, float lo, float hi, float speed) {
+  for (int i = 0; i < LEDS; i++) hw::led(i, mix(0, c, lo + (hi - lo) * anim(powf(.5f + .5f * sinf(t * speed - i * .785f), 3), .35f)));
+  hw::ledShow();
 }
 
 void text(int x, int y, const char* s, Col c, const lgfx::IFont* f, lgfx::textdatum_t d) {
@@ -190,6 +215,24 @@ void spinner(int x, int y, Col c) {
   }
 }
 
+// The line of controls at the bottom: "Turn: choose    Press: open". The control names are brighter than what they do.
+// The top button goes back everywhere, so that part is only shown when there is nothing else to say or it does something special.
+void hintLine(const char* s, int y) {
+  struct Part { char key[16], what[56]; int w; } p[4]; int n = 0, total = 0; const int GAP = 16; cv.setFont(F_S);
+  while (*s && n < 4) {
+    const char* e = strstr(s, "  "); size_t len = e ? e - s : strlen(s); const char* c = (const char*)memchr(s, ':', len); Part& q = p[n]; q.key[0] = 0;
+    if (c && c - s < 15) { size_t k = c - s; memcpy(q.key, s, k); q.key[k] = ' '; q.key[k + 1] = 0; len -= k + 1; s = c + 1; while (len && *s == ' ') { s++; len--; } }
+    size_t k = std::min<size_t>(len, 55); memcpy(q.what, s, k); q.what[k] = 0; s += len; while (*s == ' ') s++;
+    if (n && !strcmp(q.key, "Top button ") && !strcmp(q.what, "back")) continue;
+    q.w = (q.key[0] ? cv.textWidth(q.key) : 0) + cv.textWidth(q.what); total += q.w + (n ? GAP : 0); n++;
+  }
+  int x = 160 - total / 2;
+  for (int i = 0; i < n; i++) {
+    int k = p[i].key[0] ? cv.textWidth(p[i].key) : 0; if (k) text(x, y, p[i].key, mix(DIM, TXT, .75f), F_S);
+    text(x + k, y, p[i].what, DIM, F_S); x += p[i].w + GAP;
+  }
+}
+
 // A simple vertical menu driven by the dial. Returns the chosen index, or -1 if the user backs out.
 int chooseMenu(const char* title, const char* const* items, int n, Col accent) {
   if (n < 1) return -1;
@@ -197,11 +240,10 @@ int chooseMenu(const char* title, const char* const* items, int n, Col accent) {
   while (frame(in, "Turn: choose    Press: pick    Top button: back")) {
     sel = ((sel + in.turn) % n + n) % n;
     if (in.click) return sel;
-    textf(160, 26, accent, F_B, lgfx::top_center, "%s", title);
+    text(160, 28, title, TXT, F_B, lgfx::top_center);
     for (int i = 0; i < n; i++) {
-      int y = 60 + i * 26; bool s = (i == sel);
-      if (s) cv.fillRoundRect(50, y - 3, 220, 24, 5, PANEL);
-      text(160, y, items[i], s ? TXT : DIM, F_M, lgfx::top_center);
+      int y = 50 + i * 26; bool s = (i == sel);
+      panel(50, y, 220, 24, s ? accent : PANEL); text(160, y + 5, items[i], s ? BG : TXT, F_M, lgfx::top_center);
     }
     present();
   }
@@ -218,13 +260,13 @@ void nameEditor(char* buf, int maxlen, Col accent) {
   char s[21]; for (int i = 0; i < maxlen; i++) s[i] = ' '; s[maxlen] = 0;
   for (int i = 0; i < maxlen && buf[i]; i++) s[i] = buf[i];
   int pos = 0; In in;
-  while (frame(in, "Turn: letter   Press: next, or save on OK")) {
+  while (frame(in, pos < maxlen ? "Turn: letter    Press: next    Top button: cancel" : "Press: save    Top button: cancel")) {
     if (in.turn && pos < maxlen) {
       int idx = 0; for (int i = 0; i < n; i++) if (ALPHA[i] == s[pos]) idx = i;
       idx = (idx + in.turn) % n; if (idx < 0) idx += n; s[pos] = ALPHA[idx];
     }
     if (in.click) { if (pos >= maxlen) break; pos++; }
-    textf(160, 30, TXT, F_B, lgfx::top_center, "Name it");
+    text(160, 40, "Name it", TXT, F_B, lgfx::top_center);
     int cw = 300 / (maxlen + 1); if (cw > 22) cw = 22; int x0 = 160 - (maxlen + 1) * cw / 2;
     for (int i = 0; i <= maxlen; i++) {
       int x = x0 + i * cw; bool curr = (i == pos);
@@ -232,7 +274,6 @@ void nameEditor(char* buf, int maxlen, Col accent) {
       if (i < maxlen) { char tc[2] = {s[i], 0}; text(x + cw / 2, 82, tc, curr ? TXT : DIM, F_M, lgfx::top_center); }
       else text(x + cw / 2, 83, "OK", curr ? GOOD : DIM, F_S, lgfx::top_center);
     }
-    text(160, 128, "Top button: cancel", DIM, F_S, lgfx::top_center);
     present();
   }
   int end = maxlen; while (end > 0 && s[end - 1] == ' ') end--;
@@ -270,7 +311,7 @@ void backdrop(Col accent, float drift) {
   if (!init) { init = true; for (auto& s : stars) s = {random(-1000, 1000) / 1000.f, random(-1000, 1000) / 1000.f, random(100, 1000) / 1000.f}; }
   for (int y = 0; y < H; y += 5) cv.fillRect(0, y, W, 5, mix(BG, mix(BG, accent, .20f), (float)y / H));
   for (auto& s : stars) {
-    s.z -= .175f * dt; if (s.z < .06f) { s.z = 1; s.x = random(-1000, 1000) / 1000.f; s.y = random(-1000, 1000) / 1000.f; }
+    if (!hw::cfg.still) s.z -= .175f * dt; if (s.z < .06f) { s.z = 1; s.x = random(-1000, 1000) / 1000.f; s.y = random(-1000, 1000) / 1000.f; }
     int x = 160 + (s.x - drift * .04f) / s.z * 120, y = 70 + s.y / s.z * 70;
     if (x < 0 || x >= W || y < 0 || y >= H) continue;
     Col c = mix(BG, 0xDCE6FF, 1 - s.z);
@@ -278,13 +319,23 @@ void backdrop(Col accent, float drift) {
   }
 }
 
-static void batteryIcon() {
-  const Battery& b = hw::battery();
-  if (!b.ok) return;
-  Col c = b.pct < 15 ? BAD : b.ma > 5 ? GOOD : DIM;
-  cv.drawRoundRect(290, 6, 20, 10, 2, c); cv.fillRect(310, 9, 2, 4, c);
-  cv.fillRect(292, 8, 16 * b.pct / 100, 6, c);
-  textf(286, 6, DIM, F_S, lgfx::top_right, "%d%%", b.pct);
+// Clock, phone and battery, right-aligned. Returns the x where they begin.
+static int statusIcons(bool clock) {
+  const Battery& b = hw::battery(); int x = 312;
+  if (b.ok) {
+    Col c = b.pct < 15 ? BAD : b.ma > 5 ? GOOD : DIM;
+    cv.drawRoundRect(290, 6, 20, 10, 2, c); cv.fillRect(310, 9, 2, 4, c); cv.fillRect(292, 8, 16 * b.pct / 100, 6, c);
+    textf(286, 6, DIM, F_S, lgfx::top_right, "%d%%", b.pct); x = b.pct > 99 ? 248 : 256;
+  }
+  if (phone::linked()) { x -= 12; cv.fillRoundRect(x, 5, 8, 12, 2, GOOD); cv.fillRect(x + 2, 7, 4, 7, BG); }
+  int h, m; if (clock && phone::clock(h, m)) { x -= 7; textf(x, 6, DIM, F_S, lgfx::top_right, "%02d:%02d", h, m); x -= 34; }
+  return x;
+}
+
+static void tickClock() {
+  static uint32_t at = 0; uint32_t now = millis();
+  if (at && now - at < 16) { delay(16 - (now - at)); now = millis(); }  // 60 pictures a second is plenty
+  dt = constrain((now - at) / 1000.f, .001f, .1f); at = now; t = now / 1000.f;
 }
 
 void present() {
@@ -298,83 +349,86 @@ void present() {
   }
   hw::flush();  // double-buffered push: the transfer overlaps the next frame instead of blocking on it
   hw::serviceShot();
-  static uint32_t at = 0; uint32_t now = millis();
-  if (at && now - at < 16) { delay(16 - (now - at)); now = millis(); }  // 60 pictures a second is plenty
-  dt = constrain((now - at) / 1000.f, .001f, .1f); fps += (1 / dt - fps) * .1f; at = now;
-  t = now / 1000.f;
+  tickClock(); fps += (1 / dt - fps) * .1f;
 }
 
 bool frame(In& in, const char* hint) {
   in = hw::poll();
   if (in.back) return false;
-  if (in.hold && cur) { bool s; card(*cur, false, s); in = In(); }
+  if (in.hold && cur) { card(*cur, "return"); in = In(); }
   if (cur) plush::reward(dt * 0.12f);  // time spent in any program slowly feeds Plush
   Col a = cur ? cur->col : DIM;
   cv.fillScreen(BG);
   cv.fillRect(0, 0, W, 22, PANEL);
   cv.fillRect(0, 21, W, 1, mix(PANEL, a, .8f));
-  if (phone::linked()) { cv.fillRoundRect(190, 4, 9, 14, 2, GOOD); cv.fillRect(192, 6, 5, 8, PANEL); }
   if (cur) { titleIcon(); text(28, 3, cur->name, TXT, F_B); }
-  batteryIcon();
-  text(160, 159, hint, DIM, F_S, lgfx::top_center);
+  statusIcons(false);
+  hintLine(hint);
   return true;
 }
 
-// The description card. Opens before a program the first time, or from the menu with the top button.
-void card(App& a, bool canStart, bool& start) {
+// The description card. Opens before a program the first time, and as a guide from the menu.
+// `press` says what the dial does. True when it was pressed, false when the user went back.
+bool card(App& a, const char* press, const char* corner) {
   struct L { String s; Col c; bool b; int y; };
   std::vector<L> ls; int hgt = 0;
   auto add = [&](const char* h, const char* body) {
-    ls.push_back({h, a.col, true, hgt}); hgt += 20;
-    for (auto& l : wrap(body, 192, F_M)) { ls.push_back({l, TXT, false, hgt}); hgt += 15; }
+    ls.push_back({h, mix(a.col, 0xFFFFFF, .25f), true, hgt}); hgt += 20;
+    for (auto& l : wrap(body, 190, F_M)) { ls.push_back({l, TXT, false, hgt}); hgt += 15; }
     hgt += 9;
   };
   add("What it does", a.what); add("How to use it", a.how); add("Try this", a.tip);
   float y = 0, goal = 0; int maxY = std::max(0, hgt - 106);
-  uint32_t t0 = millis(); start = false;
+  uint32_t t0 = millis();
+  char hint[64]; snprintf(hint, sizeof hint, "Turn: read    Press: %s    Top button: back", press);
   for (;;) {
     In in = hw::poll();
-    if (in.back || in.hold) return;
-    if (in.click) { start = canStart; return; }
-    goal = constrain(goal + in.turn * 30, 0.f, (float)maxY); y += (goal - y) * ease(.25f);
-    float k = std::min(1.f, (millis() - t0) / 320.f), e = 1 - powf(1 - k, 3);
+    if (in.back || in.hold) return false;
+    if (in.click) return true;
+    goal = constrain(goal + in.turn * 30, 0.f, (float)maxY); y += (goal - y) * glide(.25f);
+    float k = anim(std::min(1.f, (millis() - t0) / 260.f), 1), e = 1 - powf(1 - k, 3);
     backdrop(a.col, 0);
-    draw3d(a.mesh, 52 - (1 - e) * 90, 76, 30, t * 1.1f, -.32f + sinf(t) * .08f);
+    draw3d(a.mesh, 52 - (1 - e) * 90, 78, 32, sway(), .22f);
     int x0 = 106 + (1 - e) * 220;
-    panel(x0, 6, 208, 144, PANEL);
-    cv.fillRoundRect(x0, 6, 208, 26, 6, a.col);
-    text(x0 + 10, 11, a.name, 0x070A14u, F_B);
-    cv.setClipRect(x0, 36, 208, 110);
+    panel(x0, 6, 208, 146, PANEL);
+    cv.fillRoundRect(x0, 6, 208, 26, 6, a.col); cv.fillRect(x0, 26, 208, 6, a.col);
+    text(x0 + 10, 10, a.name, BG, F_B); if (corner) text(x0 + 199, 14, corner, BG, F_S, lgfx::top_right);
+    cv.setClipRect(x0, 36, 208, 112);
     for (size_t i = 0; i < ls.size(); i++) {
-      int yy = 38 + ls[i].y - y;
-      if (yy > 20 && yy < 150) text(x0 + 8, yy, ls[i].s.c_str(), ls[i].c, ls[i].b ? F_B : F_M);
+      int yy = 40 + ls[i].y - y;
+      if (yy > 20 && yy < 150) text(x0 + 10, yy, ls[i].s.c_str(), ls[i].c, ls[i].b ? F_B : F_M);
     }
     cv.clearClipRect();
-    if (maxY) { int h = 108 * 108 / (maxY + 108); cv.fillRoundRect(x0 + 203, 37 + (108 - h) * y / maxY, 3, h, 1, a.col); }
-    text(160, 157, canStart ? "Turn: read    Press: start    Top button: back" : "Turn: read    Press: return", DIM, F_S, lgfx::top_center);
-    hw::led((int)(t * 8), a.col); hw::led((int)(t * 8) - 1, mix(0, a.col, .2f)); hw::led((int)(t * 8) - 2, 0); hw::ledShow();
-    present();
+    if (maxY) { int h = 108 * 108 / (maxY + 108); cv.fillRoundRect(x0 + 203, 38 + (108 - h) * y / maxY, 3, h, 1, a.col); }
+    hintLine(hint, 158);
+    glow(a.col, .05f, .7f, 4); present();
   }
+}
+// Pages through the cards of a whole category.
+static void guide(Group& g, int from) {
+  int n = 0; while (n < 6 && g.run[n]) n++;
+  for (int i = from; n; i = (i + 1) % n) { char c[12]; snprintf(c, sizeof c, "%d of %d", i + 1, n); App* a = find(g.run[i]); if (!a || !card(*a, n > 1 ? "next program" : "close", c) || n == 1) return; }
 }
 
 static void zoom(App& a, bool in) {
+  if (hw::cfg.still) return;
   uint32_t t0 = millis();
   for (;;) {
-    float k = (millis() - t0) / 340.f; if (k > 1) break;
+    float k = (millis() - t0) / 240.f; if (k > 1) break;
     float e = in ? k * k : 1 - k * k;
     backdrop(a.col, 0);
-    cv.fillCircle(160, 74, e * 190, mix(BG, a.col, .55f));
-    cv.fillCircle(160, 74, e * 150, BG);
-    if (e < .85f) draw3d(a.mesh, 160, 74, 42 + e * 70, t * 1.2f + e * 5, -.3f);
+    cv.fillCircle(160, 66, e * 200, mix(BG, a.col, .55f));
+    cv.fillCircle(160, 66, e * 160, BG);
+    if (e < .85f) draw3d(a.mesh, 160, 66, 40 + e * 70, e * 2, .22f);
     present();
   }
 }
 
+App* find(void (*run)()) { for (int i = 0; i < appCount; i++) if (apps[i].run == run) return &apps[i]; return nullptr; }
+
 void launch(App& a) {
-  int idx = &a - apps;
-  bool go = true;
-  if (!(hw::cfg.seen >> idx & 1)) { card(a, true, go); if (go) { hw::cfg.seen |= 1u << idx; hw::save(); } }
-  if (!go) return;
+  uint32_t bit = 1u << (&a - apps);
+  if (!(hw::cfg.seen & bit)) { if (!card(a, "start")) return; hw::cfg.seen |= bit; hw::save(); }
   zoom(a, true);
   cur = &a; hw::ledFill(0); hw::ledShow();
   a.run();
@@ -407,93 +461,111 @@ void ambientLeds() {
   hw::ledShow();
 }
 
+// True when the picture has to be drawn again. Normally that is always; in static mode only when `key` changed
+// or something is on top of the picture. While nothing changes the processor rests and only the light ring moves.
+static bool needsDraw(uint32_t key, uint32_t& last) {
+  bool over = hw::sleepHold() > 0 || (hw::lightsAt && millis() - hw::lightsAt < 1100); key = key * 2 + over;
+  if (!hw::cfg.still || over || key != last) { last = key; return true; }
+  if (hw::cfg.lightFx) ambientLeds();
+  hw::serviceShot(); tickClock(); return false;
+}
+static uint32_t statusKey() { int h = 0, m = 0; bool c = phone::clock(h, m); const Battery& b = hw::battery(); return (((c ? h * 60 + m + 1 : 0) * 101 + b.pct) * 2 + (b.ma > 5)) * 2 + phone::linked(); }
+
 // Screen saver / always-on display: dims the screen, floats the Orbit logo and the clock,
 // and now and then lets Plush glide past. Any input wakes it; holding the top button still sleeps.
 static void screensaver() {
-  static Mesh orbit, seal; static bool built = false;
-  if (!built) {
-    built = true;
-    orbit.ball({0, 0, 0}, .72f, 12, 8, 0x5B8CFF, 0x3E63D8);
-    orbit.torus({0, 0, 0}, 1.2f, .07f, 24, 5, 0xFFC145, 0xFF8A3D, 0, 6.2832f, true);
-    orbit.ball({1.2f, 0, 0}, .17f, 8, 5, 0xFFFFFF, 0xDDE6FF);
-    buildPlush(seal);
-  }
+  static Mesh orbit, seal;
+  if (orbit.f.empty()) { buildOrbit(orbit); buildPlush(seal); }
   uint8_t saveBri = hw::cfg.bright;
   hw::setBright(std::max<int>(16, saveBri / 4));
   hw::flushInput();
-  float egg = -80; uint32_t nextEgg = millis() + random(8000, 18000);
+  float egg = -80; uint32_t nextEgg = millis() + random(8000, 18000), last = ~0u;
   for (;;) {
     In in = hw::poll();
     if (in.turn || in.click || in.back || in.hold) break;
-    cv.fillScreen(BG);
+    if (!needsDraw(statusKey(), last)) continue;
     backdrop(0x1B2A55, 6);
-    draw3d(orbit, 160, 60, 28, t * .7f, -.4f, .25f);
+    draw3d(orbit, 160, 56, 30, anim(t * .7f, .4f), .3f, .2f);
     int hh, mm;
     if (phone::clock(hh, mm)) textf(160, 100, TXT, &fonts::FreeSansBold18pt7b, lgfx::top_center, "%02d:%02d", hh, mm);
     else text(160, 108, "ORBIT", mix(BG, TXT, .85f), F_BB, lgfx::top_center);
-    text(160, 152, phone::linked() ? "turn or press to wake" : "link a phone to show the time", DIM, F_S, lgfx::top_center);
-    if (egg < -70 && millis() > nextEgg) egg = 380;                        // send Plush across
-    if (egg > -70) { draw3d(seal, egg, 150, 19, 1.5f, -.15f, sinf(t * 3) * .12f); egg -= 55 * dt; if (egg < -70) nextEgg = millis() + random(14000, 32000); }
+    if (!hw::cfg.still) {
+      if (egg < -70 && millis() > nextEgg) egg = 380;                      // send Plush across
+      if (egg > -70) { draw3d(seal, egg, 142 + sinf(t * 3) * 2, 21, .95f, .12f, sinf(t * 3) * .08f); egg -= 55 * dt; if (egg < -70) nextEgg = millis() + random(14000, 32000); }
+    }
     if (hw::cfg.lightFx) ambientLeds(); else { hw::ledFill(0); hw::ledShow(); }
     present();
   }
   hw::setBright(saveBri); hw::flushInput();
 }
 
+// ---------------------------------------------------------------- the menu
+// Categories first, then the programs inside one. Both are the same row of models standing on an orbit.
+struct Stop { const Mesh* mesh; Col col; const char *name, *tag; };
+static void menuPicture(const Stop* it, int n, float pos, bool loop, float grow, const char* crumb, const char* hint) {
+  int base = lroundf(pos), at = (base % n + n) % n; const Stop& a = it[at]; float spin = fabsf(base - pos);
+  backdrop(a.col, pos);
+  Col g = mix(BG, a.col, .5f); cv.fillEllipse(160, 101, 44, 6, mix(BG, 0, .5f)); cv.drawEllipse(160, 101, 60, 8, g); cv.drawEllipse(160, 101, 148, 14, mix(BG, g, .55f));
+  static const int order[] = {-1, 1, 0};
+  for (int d : order) {
+    int i = base + d; if (!loop && (i < 0 || i >= n)) continue; float o = i - pos, ab = std::min(1.5f, fabsf(o)); const Stop& q = it[(i % n + n) % n];
+    draw3d(*q.mesh, 160 + o * 106, 62 - ab * 2 + anim(sinf(t * 2 + i) * 2 * (1 - std::min(1.f, ab))), (40 - 17 * std::min(1.f, ab) - (ab > 1 ? (ab - 1) * 20 : 0)) * grow,
+           ab < .5f ? sway(.5f) + spin : (o > 0 ? -.5f : .5f), .22f, 0, 1.06f - std::min(.62f, ab * .62f));
+  }
+  text(160, 118, a.name, TXT, F_BB, lgfx::top_center);
+  text(160, 141, a.tag, mix(a.col, 0xFFFFFFu, .45f), F_M, lgfx::top_center);
+  if (n > 1) for (int i = 0; i < n; i++) { bool on = i == at; cv.fillRoundRect(160 - n * 4 + i * 8 - (on ? 1 : 0), 6, on ? 7 : 3, 3, 1, on ? a.col : LINE); }
+  if (crumb) { cv.fillTriangle(8, 11, 13, 6, 13, 16, DIM); text(18, 6, crumb, DIM, F_S); }
+  statusIcons(true); hintLine(hint);
+  if (hw::cfg.lightFx) ambientLeds(); else glow(a.col, .12f, .62f, 3);
+}
+
 void home() {
-  static int sel = 0; static float pos = 0;
-  float yaw = 0; hw::flushInput();
-  uint32_t idleAt = millis();
+  static int gsel = 0, asel[16] = {}; static bool inside = false; static float gpos = 0;
+  float apos = asel[gsel], grow = 1; hw::flushInput();
+  uint32_t idleAt = millis(), last = ~0u;
+  Stop top[16]; for (int i = 0; i < groupCount; i++) top[i] = {&groups[i].mesh, groups[i].col, groups[i].name, groups[i].tag};
   for (;;) {
     In in = hw::poll();
     if (in.turn || in.click || in.back || in.hold) idleAt = millis();
-    else if (hw::cfg.aod && millis() - idleAt > 45000) { screensaver(); idleAt = millis(); hw::flushInput(); continue; }
-    if (hw::remoteLaunch >= 0) { sel = hw::remoteLaunch % appCount; pos = sel; hw::remoteLaunch = -1; in.click = true; }
-    sel += in.turn;
-    pos += (sel - pos) * ease(.20f);
-    if (fabsf(sel - pos) < .002f && (sel < 0 || sel >= appCount)) { sel = (sel % appCount + appCount) % appCount; pos = sel; }
-    App& a = apps[(sel % appCount + appCount) % appCount];
-    if (in.click) { sel = (sel % appCount + appCount) % appCount; pos = sel; launch(a); hw::flushInput(); continue; }
-    if (in.hold || in.back) { bool go; card(a, true, go); if (go) { hw::cfg.seen |= 1u << (&a - apps); hw::save(); launch(a); } hw::flushInput(); continue; }
-    yaw += (.035f + fabsf(sel - pos) * .10f) * dt * 50;
-    backdrop(a.col, pos);
-    // floor grid
-    Col g = mix(BG, a.col, .34f);
-    for (int i = -9; i <= 9; i++) { float x = i - (pos - floorf(pos)); cv.drawLine(160 + x * 15, 104, 160 + x * 74, 170, g); }
-    for (int i = 0; i < 7; i++) { float z = fmodf(i + t * .6f, 7) / 7; int y = 104 + z * z * 66; cv.drawFastHLine(0, y, W, mix(BG, g, z + .2f)); }
-    int base = lroundf(pos);
-    for (int d = 2; d >= 0; d--) for (int s = -1; s <= 1; s += 2) {
-      if (!d && s > 0) continue;
-      int i = base + d * s; float o = i - pos, ab = fabsf(o);
-      const App& q = apps[(i % appCount + appCount) % appCount];
-      float sz = 40 / (1 + ab * .75f), x = 160 + o * 96 / (1 + ab * .10f), y = 66 - ab * 6 + sinf(t * 2 + i) * 2.5f;
-      cv.fillEllipse(x, 112 - ab * 4, sz * .8f, sz * .13f, mix(BG, 0x000000u, .7f));
-      draw3d(q.mesh, x, y, sz, ab < .5f ? sinf(yaw * .6f) * .75f : .5f * (o > 0 ? -1 : 1), -.28f, 0, 1 - std::min(.65f, ab * .4f));
+    else if (hw::cfg.aod && millis() - idleAt > 45000) { screensaver(); idleAt = millis(); last = ~0u; hw::flushInput(); continue; }
+    if (hw::remoteLaunch >= 0) {  // from the USB console: open a program by its number
+      App& want = apps[hw::remoteLaunch % appCount]; hw::remoteLaunch = -1;
+      for (int g = 0; g < groupCount; g++) for (int i = 0; i < 6; i++) if (groups[g].run[i] == want.run) { gsel = g; gpos = g; asel[g] = i; apos = i; inside = true; }
+      launch(want); hw::flushInput(); last = ~0u; continue;
     }
-    text(160, 117, a.name, TXT, F_BB, lgfx::top_center);
-    text(160, 141, a.tag, mix(a.col, 0xFFFFFFu, .45f), F_M, lgfx::top_center);
-    for (int i = 0; i < appCount; i++) { bool on = &a == &apps[i]; cv.fillRoundRect(160 - appCount * 4 + i * 8 - (on ? 1 : 0), 3, on ? 7 : 3, 3, 1, on ? a.col : LINE); }
-    batteryIcon(); { int hh, mm; if (phone::clock(hh, mm)) textf(8, 6, DIM, F_S, lgfx::top_left, "%02d:%02d", hh, mm); if (phone::linked()) { cv.fillRoundRect(44, 4, 7, 11, 2, GOOD); cv.fillRect(46, 6, 3, 6, BG); } }
-    text(160, 159, "Press: open     Top button: what is this?", DIM, F_S, lgfx::top_center);
-    if (hw::cfg.lightFx) ambientLeds();
-    else { for (int i = 0; i < LEDS; i++) hw::led(i, mix(0, a.col, .12f + .5f * powf(.5f + .5f * sinf(t * 3 - i * .785f), 3))); hw::ledShow(); }
+    Group& g = groups[gsel]; int n = 0; App* in6[6]; while (n < 6 && g.run[n]) { in6[n] = find(g.run[n]); n++; }
+    if (inside) {
+      int& sel = asel[gsel]; sel = constrain(sel + in.turn, 0, n - 1); apos += (sel - apos) * glide(.22f);
+      if (in.back) { inside = false; grow = .7f; }
+      else if (in.click) { launch(*in6[sel]); hw::flushInput(); last = ~0u; idleAt = millis(); continue; }
+    } else {
+      int want = gsel + in.turn; gsel = (want % groupCount + groupCount) % groupCount;
+      if (in.turn) gpos += gsel - want;  // step over the end without spinning all the way back
+      gpos += (gsel - gpos) * glide(.22f);
+      if (in.click) { inside = true; apos = asel[gsel]; grow = .7f; continue; }
+      if (in.back || in.hold) { guide(g, asel[gsel]); hw::flushInput(); last = ~0u; continue; }
+    }
+    grow = anim(grow + (1 - grow) * ease(.2f), 1);
+    if (!needsDraw((statusKey() * 2 + inside) * 16 * 8 + gsel * 8 + asel[gsel], last)) continue;
+    if (inside) {
+      Stop s[6]; for (int i = 0; i < n; i++) s[i] = {&in6[i]->mesh, in6[i]->col, in6[i]->name, in6[i]->tag};
+      menuPicture(s, n, apos, false, grow, g.name, "Turn: choose    Press: open");
+    } else menuPicture(top, groupCount, gpos, true, grow, nullptr, "Turn: choose    Press: open    Top button: guide");
     present();
   }
 }
 
 void splash() {
-  Mesh m;
-  m.ball({0, 0, 0}, .72f, 12, 8, 0x5B8CFF, 0x3E63D8);
-  m.torus({0, 0, 0}, 1.2f, .07f, 24, 5, 0xFFC145, 0xFF8A3D, 0, 6.2832f, true);
-  m.ball({1.2f, 0, 0}, .17f, 8, 5, 0xFFFFFF, 0xDDE6FF);
-  uint32_t t0 = millis(); bool chime[3] = {};
+  Mesh m; buildOrbit(m);
+  uint32_t t0 = millis(), len = hw::cfg.still ? 900 : 2000; bool chime[3] = {};
   static const int note[3] = {523, 659, 1047};
-  while (millis() - t0 < 2300) {
-    float k = (millis() - t0) / 1000.f, e = 1 - powf(1 - std::min(1.f, k / .9f), 3);
-    hw::setBright(std::min(1.f, k * 2) * hw::cfg.bright);
-    for (int i = 0; i < 3; i++) if (!chime[i] && k > .25f + i * .13f) { chime[i] = true; hw::tick(note[i], 60); }
+  while (millis() - t0 < len) {
+    float s = (millis() - t0) / 1000.f, k = anim(s, 2), e = 1 - powf(1 - std::min(1.f, k / .9f), 3);
+    hw::setBright(std::min(1.f, s * 2) * hw::cfg.bright);
+    for (int i = 0; i < 3; i++) if (!chime[i] && s > .25f + i * .13f) { chime[i] = true; hw::tick(note[i], 60); }
     backdrop(0x5B8CFF, (1 - e) * 20);
-    draw3d(m, 160, 68, 6 + 34 * e, k * 2.6f, -.42f, .3f);
+    draw3d(m, 160, 66, 6 + 34 * e, anim(k * 1.6f, .4f), .32f, .25f);
     if (k > .7f) {
       float q = std::min(1.f, (k - .7f) * 2.5f);
       text(160, 122 + (1 - q) * 20, "ORBIT", mix(BG, TXT, q), F_BB, lgfx::top_center);
@@ -514,9 +586,9 @@ void tutorial() {
     In in = hw::poll();
     if ((p == 0 && in.turn) || (p == 1 && in.click) || (p == 2 && in.back)) { p++; hw::tick(1200 + p * 300, 40); continue; }
     backdrop(0xFFC145, 0);
-    float push = p == 1 ? std::max(0.f, sinf(t * 4)) * 6 : 0;
-    draw3d(knob, 160, 66 + push, 38 - push * .6f, sinf(t) * .25f, -.45f, p == 0 ? sinf(t * 2) * 1.4f : 0);
-    if (p == 2) { int x = 232 + sinf(t * 5) * 5; cv.fillTriangle(x, 66, x + 16, 56, x + 16, 76, 0xFFC145u); }
+    float push = p == 1 ? std::max(0.f, anim(sinf(t * 4))) * 6 : 0;
+    draw3d(knob, 160, 62 + push, 38 - push * .6f, anim(sinf(t) * .25f), .35f, p == 0 ? anim(sinf(t * 2) * 1.4f) : 0);
+    if (p == 2) { int x = 232 + anim(sinf(t * 5) * 5); cv.fillTriangle(x, 66, x + 16, 56, x + 16, 76, 0xFFC145u); }
     text(160, 114, ttl[p], TXT, F_BB, lgfx::top_center);
     text(160, 139, sub[p], DIM, F_M, lgfx::top_center);
     for (int i = 0; i < 3; i++) cv.fillCircle(148 + i * 12, 161, 2, i <= p ? 0xFFC145u : LINE);

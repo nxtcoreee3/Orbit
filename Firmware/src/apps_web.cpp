@@ -201,20 +201,16 @@ void appWeb() {
   for (;;) {
     if (server) server->handleClient();
     if (!frame(in, "Top button: stop the hotspot")) break;
-    draw3d(cur->mesh, 266, 40, 26, t * .9f, -.3f);
     if (!up || !server) {
       message("Wi-Fi did not start", "Please switch the T-Embed off and on, then open Web Control again.", BAD);
     } else {
-      textf(150, 36, TXT, F_B, lgfx::top_center, "Web Control");
-      text(150, 62, "1. On your phone, join this Wi-Fi:", DIM, F_S);
-      textf(150, 78, GOOD, F_M, lgfx::top_center, "%s", AP_SSID);
-      textf(150, 96, TXT, F_S, lgfx::top_center, "password:  %s", AP_PASS);
-      text(150, 118, "2. Open this address in a browser:", DIM, F_S);
-      textf(150, 134, GOOD, F_B, lgfx::top_center, "http://%d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
-      textf(150, 156, DIM, F_S, lgfx::top_center, "%d connected   -   games load from /games on SD", (int)WiFi.softAPgetStationNum());
+      int guests = WiFi.softAPgetStationNum(); draw3d(cur->mesh, 262, 84, 36, sway(.5f), .2f);
+      text(14, 30, "1. Join this WiFi", DIM, F_M); text(14, 47, AP_SSID, TXT, F_B); textf(14, 66, cur->col, F_M, lgfx::top_left, "Password  %s", AP_PASS);
+      text(14, 94, "2. Open in your browser", DIM, F_M); textf(14, 111, TXT, F_B, lgfx::top_left, "%d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
+      cv.fillCircle(18, 142, 4, guests ? GOOD : LINE); if (guests) textf(30, 137, GOOD, F_S, lgfx::top_left, "%d connected", guests); else text(30, 137, "Nobody connected yet", DIM, F_S);
     }
     if (hw::cfg.lightFx) ui::ambientLeds();
-    else { hw::ledFill(mix(0, GOOD, .35f + .25f * sinf(t * 2))); hw::ledShow(); }
+    else { hw::ledFill(mix(0, GOOD, .35f + anim(.25f * sinf(t * 2)))); hw::ledShow(); }
     present();
   }
   if (server) { server->stop(); delete server; server = nullptr; }

@@ -57,7 +57,7 @@ static void irView(const String& path) {
   { flip::Lines l = lines(f); flip::IrReader r(l); flip::IrSig s; while (at.size() < 8000 && r.next(s, false)) { String n = s.name.c_str(); size_t i = 0; while (i < g.size() && g[i].n != n) i++; if (i == g.size()) { if (i >= 600) break; g.push_back({n, 0}); } g[i].count++; at.push_back({s.pos, (uint16_t)i}); if (!busy("Reading remote...", s.pos / size)) return; } }
   if (g.empty()) { say("No buttons in that file"); return; }
   int sel = 0; float flash = 0, scroll = 0; In in; String title = pretty(baseName(path));
-  while (frame(in, g[sel].count > 1 ? "Press: try every code    Top button: back" : "Turn: choose    Press: send    Top button: back")) {
+  while (frame(in, g[sel].count > 1 ? "Turn: choose    Press: try every code" : "Turn: choose    Press: send")) {
     sel = constrain(sel + in.turn, 0, (int)g.size() - 1); flash *= fade(.86f);
     if (in.click && g[sel].count == 1) { irToggle = !irToggle; for (auto& a : at) if (a.g == sel) { if (sendIr(tx, f, a.pos)) flash = 1; else say("This brand's code is not supported"); break; } }
     else if (in.click) {  // universal remote: one name, many brands
@@ -67,7 +67,7 @@ static void irView(const String& path) {
       say(stop ? "Stopped at code " + String(k) : String(sent) + " codes sent"); flash = 1; hw::flushInput(); continue;
     }
     clipText(12, 26, 220, title, mix(cur->col, 0xFFFFFFu, .4f), F_M); textf(310, 26, DIM, F_S, lgfx::top_right, "%d of %d", sel + 1, (int)g.size());
-    int rows = ((int)g.size() + 1) / 2; scroll += (constrain(sel / 2 - 1, 0, std::max(0, rows - 4)) * 29 - scroll) * ease(.3f); cv.setClipRect(0, 42, W, 115);
+    int rows = ((int)g.size() + 1) / 2; scroll += (constrain(sel / 2 - 1, 0, std::max(0, rows - 4)) * 29 - scroll) * glide(.3f); cv.setClipRect(0, 42, W, 115);
     for (int i = 0; i < (int)g.size(); i++) { int x = 8 + (i & 1) * 154, y = 43 + i / 2 * 29 - scroll; if (y < 10 || y > 158) continue; bool on = i == sel; panel(x, y, 150, 26, on ? mix(cur->col, 0xFFFFFFu, flash) : PANEL); clipText(x + 10, y + 6, g[i].count > 1 ? 96 : 130, g[i].n, on ? BG : TXT, F_M); if (g[i].count > 1) textf(x + 142, y + 8, on ? BG : DIM, F_S, lgfx::top_right, "x%d", g[i].count); }
     cv.clearClipRect(); hw::ledFill(mix(0, BAD, flash)); hw::ledShow(); show();
   }
@@ -79,7 +79,7 @@ static void subView(const String& path) {
   bool raw = s.d.size() > 4, play = flip::subPulses(s); Take k; k.mhz = s.mhz; k.d.swap(s.d); String kind, why;
   if (raw) { kind = "Recorded signal"; k.note = describe(k.d); } else { char b[60]; snprintf(b, 60, "%s, %d bits", s.proto.c_str(), s.bit); kind = b; snprintf(b, 60, "Code %llX", (unsigned long long)s.key); k.note = b; }
   if (!play) why = "View only: not a simple fixed code"; else if (flip::subIsFm(s)) why = "View only: this signal uses FM"; else if (!canSend(k.mhz)) why = "View only: sending is off for this band";
-  In in; while (frame(in, why.length() ? "Top button: back" : "Press: send    Top button: back")) {
+  In in; while (frame(in, why.length() ? "Top button: back" : "Press: send")) {
     clipText(12, 26, 196, pretty(baseName(path)), TXT, F_B); textf(310, 29, DIM, F_M, lgfx::top_right, "%.3f MHz", k.mhz);
     if (k.d.size()) drawTake(k, 48, 44, -1); else { panel(8, 48, 304, 44, PANEL); text(160, 62, "No waveform for this type", DIM, F_M, lgfx::top_center); }
     text(12, 98, kind.c_str(), mix(cur->col, 0xFFFFFFu, .5f), F_M); text(12, 114, k.note.c_str(), DIM, F_M); if (s.cut) text(310, 98, "long file: first part", WARN, F_S, lgfx::top_right);
@@ -94,7 +94,7 @@ static void textView(const String& path);
 static void cardView(const String& path) {
   File f = SD.open(path); flip::Card c; if (!f) { say("Could not open that file"); return; } { flip::Lines l = lines(f); if (!flip::readCard(l, c)) { f.close(); textView(path); return; } }  // the catalog also has lists of brands and countries
   In in; while (frame(in, "Top button: back")) {
-    draw3d(cur->mesh, 58, 88, 30, sinf(t) * .6f, -.25f); clipText(116, 30, 196, pretty(baseName(path)), TXT, F_B);
+    draw3d(cur->mesh, 58, 88, 34, sway(), .22f); clipText(116, 30, 196, pretty(baseName(path)), TXT, F_B);
     text(116, 54, "Type", DIM, F_S); clipText(116, 65, 196, c.type.size() ? c.type.c_str() : "Unknown", TXT, F_M); text(116, 82, "Number (UID)", DIM, F_S); clipText(116, 93, 196, c.uid.c_str(), TXT, F_M);
     if (c.link.size()) { text(116, 110, "Stored on it", DIM, F_S); clipText(116, 121, 196, c.link.c_str(), GOOD, F_M); } else if (c.extra.size()) clipText(116, 114, 196, c.extra.c_str(), DIM, F_M);
     text(160, 143, "For viewing only. Orbit does not copy cards.", DIM, F_S, lgfx::top_center); show();
@@ -107,7 +107,7 @@ static void textView(const String& path) {
   int odd = 0; for (size_t i = 0; i < n; i++) if ((uint8_t)b[i] < 9 || ((uint8_t)b[i] > 13 && (uint8_t)b[i] < 32)) odd++; if (!n || odd > (int)n / 50) { free(b); say(n ? "This file is not text" : "This file is empty"); return; }
   static uint8_t wid[128]; if (!wid['a']) { cv.setFont(F_M); for (int i = 32; i < 127; i++) { char s[2] = {(char)i, 0}; wid[i] = cv.textWidth(s); } }
   std::vector<uint32_t> ln; uint32_t a = 0; int w = 0; uint32_t sp = 0; for (uint32_t i = 0; i < n; i++) { uint8_t c = b[i]; if (c == '\t' || c == '\r') b[i] = c = ' '; if (c == '\n') { ln.push_back(a); a = i + 1; w = 0; sp = 0; continue; } if (c == ' ') sp = i; w += c < 128 ? wid[c] : 8; if (w > 292) { ln.push_back(a); a = sp > a ? sp + 1 : i; w = 0; sp = 0; for (uint32_t k = a; k <= i; k++) w += (uint8_t)b[k] < 128 ? wid[(uint8_t)b[k]] : 8; } } if (a < n) ln.push_back(a); ln.push_back(n);
-  int top = 0, rows = ln.size() - 1; In in; while (frame(in, "Turn: scroll    Top button: back")) {
+  int top = 0, rows = ln.size() - 1; In in; while (frame(in, "Turn: scroll")) {
     top = constrain(top + in.turn * 2, 0, std::max(0, rows - 7)); clipText(12, 25, 230, baseName(path), mix(cur->col, 0xFFFFFFu, .4f), F_M); textf(310, 26, DIM, F_S, lgfx::top_right, more ? "first 48 KB" : "%d lines", rows);
     for (int i = 0; i < 7 && top + i < rows; i++) { String s; for (uint32_t k = ln[top + i]; k < ln[top + i + 1] && b[k] != '\n'; k++) s += b[k]; text(12, 43 + i * 16, s.c_str(), TXT, F_M); }
     if (rows > 7) cv.fillRoundRect(315, 42 + 92 * top / (rows - 7), 3, 20, 1, cur->col); show();
@@ -122,14 +122,14 @@ static void openFile(const String& p) {
 static void browse(const String& root, const char* title) {
   String path = root; std::vector<int> back; int sel = 0; float scroll = 0; if (!readDir(path)) { say("Could not open that folder"); return; } In in;
   for (;;) {
-    if (!frame(in, ents.empty() ? "Top button: back" : "Turn: choose    Press: open    Top button: back")) {
+    if (!frame(in, ents.empty() ? "Top button: back" : "Turn: choose    Press: open")) {
       if (path == root || leaving()) return; path = path.substring(0, path.lastIndexOf('/')); if (!readDir(path)) return; sel = back.empty() ? 0 : back.back(); if (back.size()) back.pop_back(); sel = constrain(sel, 0, std::max(0, (int)ents.size() - 1)); scroll = std::max(0, sel - 2) * 26; continue;
     }
     if (ents.empty()) message("Nothing here", "This folder is empty.", DIM);
     else {
       static uint32_t turnAt; int fast = in.turn && millis() - turnAt < 70 && ents.size() > 60 ? 4 : 1; if (in.turn) turnAt = millis(); sel = constrain(sel + in.turn * fast, 0, (int)ents.size() - 1);  // spin quickly to jump through long lists
       clipText(12, 25, 210, path == root ? String(title) : folderName(baseName(path).c_str()), mix(cur->col, 0xFFFFFFu, .4f), F_M); textf(310, 26, DIM, F_S, lgfx::top_right, "%d of %d", sel + 1, (int)ents.size());
-      scroll += (constrain(sel - 2, 0, std::max(0, (int)ents.size() - 4)) * 28 - scroll) * ease(.35f); cv.setClipRect(0, 42, W, 115); int a = std::max(0, (int)(scroll / 28) - 1);
+      scroll += (constrain(sel - 2, 0, std::max(0, (int)ents.size() - 4)) * 28 - scroll) * glide(.35f); cv.setClipRect(0, 42, W, 115); int a = std::max(0, (int)(scroll / 28) - 1);
       for (int i = a; i < std::min<int>(a + 7, ents.size()); i++) { int y = 43 + i * 28 - scroll; bool on = i == sel; const Entry& e = ents[i]; panel(8, y, 304, 25, on ? cur->col : PANEL); Col c = on ? BG : e.dir ? WARN : cur->col; if (e.dir) { cv.fillRect(17, y + 7, 7, 3, c); cv.fillRect(17, y + 9, 15, 9, c); } else { cv.fillRect(19, y + 6, 11, 14, c); cv.fillRect(21, y + 10, 7, 1, on ? cur->col : PANEL); cv.fillRect(21, y + 13, 7, 1, on ? cur->col : PANEL); } clipText(42, y + 6, 262, e.dir ? folderName(e.n) : pretty(e.n), on ? BG : TXT, F_M); }
       cv.clearClipRect();
       if (in.click) { String p = path + "/" + ents[sel].n; if (ents[sel].dir) { back.push_back(sel); if (readDir(p)) { path = p; sel = 0; scroll = 0; } else { back.pop_back(); if (!readDir(path)) return; } } else { openFile(p); if (leaving()) return; } hw::flushInput(); continue; }
@@ -142,10 +142,10 @@ void appLibrary() {
   static const struct { const char *n, *d, *sub; Col c; } cat[] = {{"Infrared", "/infrared", "TVs, fans, lamps", 0xFF5C7A}, {"Sub-GHz", "/subghz", "remote signals", 0xFF8A4C}, {"NFC", "/nfc", "saved cards", 0x34C98E}, {"125 kHz", "/lfrfid", "saved key fobs", 0xFFC145}, {"WiFi", "/wifi", "saved files", 0x3DA9FC}, {"Bluetooth", "/ble", "saved files", 0x5B8CFF}};
   In in; if (!hw::sdBegin()) { while (frame(in, "Top button: back")) { message("No SD card found", "Put in the card with your Flipper folders, then open this program again.", WARN); present(); } return; }
   bool has[6]; for (int i = 0; i < 6; i++) has[i] = SD.exists(cat[i].d); int sel = 0; noteAt = 0;
-  while (!leaving() && frame(in, "Turn: choose    Press: open    Top button: back")) {
+  while (!leaving() && frame(in, "Turn: choose    Press: open")) {
     sel = ((sel + in.turn) % 6 + 6) % 6;
     for (int i = 0; i < 6; i++) { int x = 8 + (i % 3) * 103, y = 30 + (i / 3) * 56; bool on = i == sel; panel(x, y, 98, 50, on ? cat[i].c : PANEL); if (!on) cv.fillRoundRect(x, y, 4, 50, 2, has[i] ? cat[i].c : LINE); text(x + 49, y + 10, cat[i].n, on ? BG : has[i] ? TXT : DIM, F_B, lgfx::top_center); text(x + 49, y + 32, has[i] ? cat[i].sub : "not on card", on ? BG : DIM, F_S, lgfx::top_center); }
-    text(160, 143, "Use these only with devices you own.", DIM, F_S, lgfx::top_center); hw::ledFill(mix(0, cat[sel].c, .35f)); hw::ledShow();
+    text(160, 143, "Only use these with devices you own.", DIM, F_S, lgfx::top_center); hw::ledFill(mix(0, cat[sel].c, .35f)); hw::ledShow();
     if (in.click) { if (has[sel]) browse(cat[sel].d, cat[sel].n); else say(String("No ") + (cat[sel].d + 1) + " folder on this card"); hw::flushInput(); }
     show();
   }
