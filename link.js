@@ -1,10 +1,13 @@
 import {gps, motion, info, quaternion, headingOf} from './packets.js';
 import {Screen} from './screen.js';
+import {Outbox, CLOSED} from './outbox.js';
 
 const SERVICE = '7a0e0001-6c1b-4b8e-9c55-0b17c0de0001', INPUT = '7a0e0002-6c1b-4b8e-9c55-0b17c0de0001', OUTPUT = '7a0e0003-6c1b-4b8e-9c55-0b17c0de0001', SCREEN = '7a0e0004-6c1b-4b8e-9c55-0b17c0de0001';
 
 // Finds Orbit over Web Bluetooth and sends this phone's sensors to it while the page is open.
 export class Link {
+  // Which Beta Project is open on Orbit: camera, screen, songs, spotify or nothing (''). level, on: what its dial asks for, see aim() in Firmware/src/phone.h.
+  see = ''; level = 0; on = 0; outbox = new Outbox(); opened = () => {}; pressed = () => {}; #presses = 0; #report = null; #reportedAt = 0; #sure = [];
   state = 'off'; error = ''; orbitBattery = null; position = null; heading = null; motionSeen = false;
   screen = new Screen(); feed = 'off'; pictured = () => {};  // feed: off, waiting, live, private (Orbit does not share its screen), old (Orbit has no live screen yet)
   #scr = null; #askedAt = 0;
@@ -68,13 +71,36 @@ export class Link {
     else if (got === 'lost') this.#ask(true);
   };
   #onHide = () => { if (this.#watching && this.#scr) { this.screen.reset(); this.#ask(document.visibilityState === 'visible'); } };
-  #status(v) { if (v.byteLength < 2) return; this.orbitBattery = v.getUint8(0) <= 100 ? v.getUint8(0) : null; this.#wants = v.getUint8(1); this.changed(); }
+  #status(v) { if (v.byteLength < 2) return; this.orbitBattery = v.getUint8(0) <= 100 ? v.getUint8(0) : null; this.#wants = v.getUint8(1);
+    if (v.byteLength >= 15) {
+      const see = ['', 'camera', 'screen', 'songs', 'spotify'][v.getUint8(4)] ?? '', n = v.getUint8(6), pressed = see === this.see && n !== this.#presses; this.#presses = n; this.level = v.getUint8(5); this.on = v.getUint8(7); this.outbox.status(v, Date.now());
+      if (see !== this.see) this.#open4(see); else if (pressed) this.pressed();
+    }
+    this.changed(); this.#kick();
+  }
+  // ---- Beta Projects: pictures, songs and Spotify
+  #open4(see) { this.outbox.forget(); if (this.see === 'songs') this.outbox.cancel(CLOSED); this.see = see; this.outbox.problem = this.outbox.saved = 0; this.#report = see === 'camera' || see === 'screen' ? new Uint8Array([7, see === 'camera' ? 3 : 0, 10, 0, 0, 0]) : null; this.#reportedAt = 0; this.opened(see); }
+  /** 0 waits for a click on the page, 1 live, 2 not allowed, 3 not possible here. */
+  report(state) { if (!this.#report) return; this.#report = new Uint8Array([7, state, 10, 0, 0, 0]); this.#reportedAt = Date.now(); this.#send('report', this.#report); }
+  get pictureWanted() { return !!this.#pipe && !!this.see && this.outbox.free(Date.now()); }
+  picture(jpeg) { if (this.see) { this.outbox.picture(jpeg); this.#kick(); } }
+  tell(kind, message) { if (this.see === 'spotify') this.#send(kind, message); }
+  addSongs(files) { if (this.see === 'songs') { for (const f of files) this.outbox.add(f); this.#kick(); } }
+  cancelSongs() { const m = this.outbox.cancel(0); if (m) { this.#sure.push(m); this.#kick(); } this.changed(); }
+  #kick() { if (this.#pipe && !this.#busy) this.#drain(); }
 
   // Only the newest message of each kind waits, so a slow moment never builds up old data.
-  #send(kind, data) { if (!this.#pipe) return; this.#queue.set(kind, data); if (!this.#busy) this.#drain(); }
+  #send(kind, data) { if (!this.#pipe) return; this.#queue.set(kind, data); this.#kick(); }
   async #drain() {
     this.#busy = true;
-    while (this.#pipe && this.#queue.size) { const [kind, data] = this.#queue.entries().next().value; this.#queue.delete(kind); try { await this.#pipe.writeValueWithoutResponse(data); } catch { break; } }
+    try {
+      while (this.#pipe) {
+        const now = Date.now(), sure = this.#sure.shift() ?? this.outbox.offer(now); if (sure) { await this.#pipe.writeValueWithResponse(sure); continue; }  // these have to arrive
+        if (this.#queue.size) { const [kind, data] = this.#queue.entries().next().value; this.#queue.delete(kind); await this.#pipe.writeValueWithoutResponse(data); continue; }
+        const piece = await this.outbox.peek(now); if (!piece || !this.#pipe) break;
+        try { await this.#pipe.writeValueWithoutResponse(piece); } catch (e) { this.outbox.shorter(); throw e; } this.outbox.sent(piece, Date.now());
+      }
+    } catch {}  // busy or gone: #tick tries again
     this.#busy = false;
   }
 
@@ -84,15 +110,18 @@ export class Link {
     try { this.#gyroSensor = new Gyroscope({frequency: 30}); this.#gyroSensor.onreading = () => { const s = this.#gyroSensor; if (s) this.#gyro = [s.x, s.y, s.z].map(v => v * 180 / Math.PI); }; this.#gyroSensor.onerror = () => { this.#gyro = null; }; this.#gyroSensor.start(); } catch { this.#gyroSensor = null; }
     try { this.#battery = await navigator.getBattery?.(); } catch {}
     document.addEventListener('visibilitychange', this.#awake); document.addEventListener('visibilitychange', this.#onHide); this.#awake();
-    this.#beat = setInterval(() => this.#tick(), 1000); this.#tick();
+    this.#beat = setInterval(() => this.#tick(), 1000); this.#tick(); this.#pump = setInterval(() => this.pump(), 100);
   }
   #stop() {
-    this.#pipe = null; this.#scr?.removeEventListener('characteristicvaluechanged', this.#onScreen); this.#scr = null; this.feed = 'off'; this.screen.reset(); this.#queue.clear(); this.orbitBattery = null; this.position = null; this.heading = null; clearInterval(this.#beat);
+    this.#pipe = null; this.#scr?.removeEventListener('characteristicvaluechanged', this.#onScreen); this.#scr = null; this.feed = 'off'; this.screen.reset(); this.#queue.clear(); this.orbitBattery = null; this.position = null; this.heading = null; clearInterval(this.#beat); clearInterval(this.#pump); this.#sure = []; if (this.see) this.#open4('');
     if (this.#watch != null) navigator.geolocation.clearWatch(this.#watch); this.#watch = null;
     removeEventListener('devicemotion', this.#onMotion); removeEventListener('deviceorientation', this.#onTurn); removeEventListener('deviceorientationabsolute', this.#onNorth);
     this.#gyroSensor?.stop(); this.#gyroSensor = null; document.removeEventListener('visibilitychange', this.#awake); document.removeEventListener('visibilitychange', this.#onHide); this.#lock?.release().catch(() => {}); this.#lock = null;
   }
   #awake = async () => { if (document.visibilityState !== 'visible') return; try { this.#lock = await navigator.wakeLock?.request('screen'); } catch {} };
+  #pump;
+  /** Also called by the mirror's own clock, because browsers slow down pages in the background. */
+  pump() { const now = Date.now(); if (this.#report && now - this.#reportedAt > 1000) { this.#reportedAt = now; this.#send('report', this.#report); } if (this.outbox.songs.length || this.see === 'screen') this.#kick(); }
   #tick() {
     this.#send('info', info({battery: this.#battery ? this.#battery.level * 100 : null, pressure: 0, climbed: 0, heading: this.heading, steps: 0, utcMinutes: -new Date().getTimezoneOffset(), epoch: Date.now() / 1000}));
     if (this.feed === 'waiting' && Date.now() - this.#askedAt > 4000 && document.visibilityState === 'visible') this.#ask(true);
