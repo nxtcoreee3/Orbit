@@ -7,7 +7,7 @@ Orbit turns the LilyGO T-Embed CC1101 Plus into a friendly toolbox with 25 progr
 
 It starts from [Launcher](https://github.com/bmorcelli/Launcher), next to your other firmware, and does not replace it.
 
-> **Status: early.** Orbit runs on a T-Embed CC1101 Plus. The newest parts (My Library, Phone Link, Motion Lab, sleep), the grouped menu, static mode and the phone apps have so far been tested with simulated hardware only. Please open an issue if something does not work.
+> **Status: early.** Orbit runs on a T-Embed CC1101 Plus. The newest parts (My Library, Phone Link, Motion Lab, sleep), static mode, the phone apps, the live screen and the Web Flasher have so far been tested with simulated hardware only. Please open an issue if something does not work.
 
 ## What is in it
 
@@ -39,15 +39,31 @@ Everything is ready to install, so you do not need to build anything.
 | [`Orbit.bin`](Firmware/Orbit.bin) | The firmware for your T-Embed CC1101 Plus |
 | [`OrbitLink.apk`](Website/OrbitLink.apk) | The phone app for Android 8 or newer |
 | [`OrbitLink.ipa`](Website/OrbitLink.ipa) | The phone app for iPhone, iOS 17 or newer |
-| [nxtcoreee3.github.io/Orbit](https://nxtcoreee3.github.io/Orbit/) | The website: connect from Chrome on Android with nothing to install, or get the apps |
+| [nxtcoreee3.github.io/Orbit](https://nxtcoreee3.github.io/Orbit/) | The website: connect from Chrome with nothing to install, install Orbit over USB, or get the apps |
 
 ## Install the firmware
+
+**From your browser:** open the [Web Flasher](https://nxtcoreee3.github.io/Orbit/flash.html) in Chrome or Edge on a computer, connect the T-Embed with a USB cable and press **Connect**. It gets the latest release and shows what is on your T-Embed before it writes anything.
+
+- **Orbit is already installed next to Launcher:** choose **Update Orbit**. Launcher and your other firmware stay as they are.
+- **You only want Orbit:** choose **Install only Orbit**. This erases Launcher and everything else in the T-Embed's memory, but not the SD card.
+- **You want to add Orbit to Launcher for the first time:** use the SD card, as below.
+
+**From the SD card, with Launcher:**
 
 1. Install [Launcher](https://github.com/bmorcelli/Launcher) on your T-Embed if you do not have it yet.
 2. Copy [`Firmware/Orbit.bin`](Firmware/Orbit.bin) to your SD card, or upload it through Launcher's web page (WUI).
 3. In Launcher, open **SD**, choose **Orbit.bin** and pick **Install**.
 
 To update later, copy the new file over the old one and pick **Update Orbit** instead of Install.
+
+## Live screen
+
+Orbit Link and the website can show the T-Embed's screen while you use it, for example to show it to others or to take a picture of it. Connect as described below and choose **Show live screen**. A small yellow eye at the top of the T-Embed's screen tells you that someone is watching.
+
+The picture travels over Bluetooth, straight from your T-Embed. Only what changes is sent, so calm screens are the smoothest. To keep your screen to yourself, turn off **System > Settings > Live screen**.
+
+<img src="previews/live-screen.png" width="260" alt="The live screen in Orbit Link on iPhone">
 
 ## Buttons
 
@@ -67,7 +83,7 @@ The T-Embed has no GPS or motion sensor. The Orbit Link app sends your phone's p
 |---|---|---|
 | Android | Open [`OrbitLink.apk`](Website/OrbitLink.apk) on your phone and tap Install | Yes |
 | iPhone | Install [`OrbitLink.ipa`](Website/OrbitLink.ipa) with a sideloading tool, see below | Yes, unless you swipe the app away |
-| Website | Open [nxtcoreee3.github.io/Orbit](https://nxtcoreee3.github.io/Orbit/) in Chrome on Android | No, keep the page open |
+| Website | Open [nxtcoreee3.github.io/Orbit](https://nxtcoreee3.github.io/Orbit/) in Chrome on Android or a computer | No, keep the page open |
 
 **On iPhone:** the app is not in the App Store, so a sideloading tool signs it with your own Apple Account.
 
@@ -119,7 +135,9 @@ git push origin "$(git subtree split --prefix Website main)":refs/heads/gh-pages
 | `Website` | The website, with the ready-made `OrbitLink.apk` and `OrbitLink.ipa` |
 | `previews` | Pictures of the screens |
 
-The messages between phone and T-Embed are defined in `Firmware/src/phonepkt.h`. Each app has its own `Packets` file that writes them.
+The messages between phone and T-Embed are defined in `Firmware/src/phonepkt.h`. Each app has its own `Packets` file that writes them. The live screen is defined in `Firmware/src/screenpkt.h` and read by a `Screen` file in each app.
+
+**For a new release:** the Web Flasher takes `Firmware/Orbit.bin` from the release's tag and checks it against the `Orbit.bin` attached to the release. So commit the new `Orbit.bin` first and attach that same file. `Website/firmware` holds the boot files for a full install and only changes together with `Firmware/partitions.csv`.
 
 ## Use it responsibly
 
@@ -131,4 +149,4 @@ Made by [nxtcoreee3](https://github.com/nxtcoreee3) with Claude, Anthropic's AI.
 
 The code is under the [MIT licence](LICENSE). The Claude logo and nxtcoreee3's profile picture in `Firmware/src/pics.h` are not covered by it and belong to their owners. Orbit is not an official product of Anthropic, LilyGO or Flipper Devices.
 
-Orbit is built with these libraries, each under its own licence: [LovyanGFX](https://github.com/lovyan03/LovyanGFX) (MIT and BSD), [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) (Apache 2.0), [IRremoteESP8266](https://github.com/crankyoldgit/IRremoteESP8266) (LGPL 2.1), [TinyGPSPlus](https://github.com/mikalhart/TinyGPSPlus) (LGPL), [Adafruit NeoPixel](https://github.com/adafruit/Adafruit_NeoPixel) (LGPL 3), [Adafruit PN532](https://github.com/adafruit/Adafruit-PN532) (BSD), [Adafruit BusIO](https://github.com/adafruit/Adafruit_BusIO) (MIT), [RotaryEncoder](https://github.com/mathertel/RotaryEncoder) (BSD) and the [Arduino core for ESP32](https://github.com/espressif/arduino-esp32) (LGPL 2.1).
+Orbit is built with these libraries, each under its own licence: [esptool-js](https://github.com/espressif/esptool-js) (Apache 2.0, used by the Web Flasher), [LovyanGFX](https://github.com/lovyan03/LovyanGFX) (MIT and BSD), [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) (Apache 2.0), [IRremoteESP8266](https://github.com/crankyoldgit/IRremoteESP8266) (LGPL 2.1), [TinyGPSPlus](https://github.com/mikalhart/TinyGPSPlus) (LGPL), [Adafruit NeoPixel](https://github.com/adafruit/Adafruit_NeoPixel) (LGPL 3), [Adafruit PN532](https://github.com/adafruit/Adafruit-PN532) (BSD), [Adafruit BusIO](https://github.com/adafruit/Adafruit_BusIO) (MIT), [RotaryEncoder](https://github.com/mathertel/RotaryEncoder) (BSD) and the [Arduino core for ESP32](https://github.com/espressif/arduino-esp32) (LGPL 2.1).

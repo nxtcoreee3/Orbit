@@ -8,10 +8,12 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     static let input = CBUUID(string: "7A0E0002-6C1B-4B8E-9C55-0B17C0DE0001")
     static let output = CBUUID(string: "7A0E0003-6C1B-4B8E-9C55-0B17C0DE0001")
 
-    @Published private(set) var state: State = .off
+    static let picture = CBUUID(string: "7A0E0004-6C1B-4B8E-9C55-0B17C0DE0001")
+
+    @Published private(set) var state: State = .off { didSet { if state != .connected { screenPipe = nil; if screen.state != .off { screen.stop() } } } }
     @Published private(set) var orbitBattery: Int?
-    let sensors: Sensors
-    private var central: CBCentralManager?, orbit: CBPeripheral?, pipe: CBCharacteristic?
+    let sensors: Sensors, screen = LiveScreen()
+    private var central: CBCentralManager?, orbit: CBPeripheral?, pipe: CBCharacteristic?, screenPipe: CBCharacteristic?, watching = false, retry: Timer?
     private let store = UserDefaults.standard
     private var wanted: Bool { get { store.bool(forKey: "wanted") } set { store.set(newValue, forKey: "wanted") } }
 
@@ -48,6 +50,24 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         orbit.writeValue(d, for: pipe, type: .withoutResponse)
     }
 
+    // The live screen. Orbit only sends it while it is asked for, so nothing is sent while nobody looks.
+    func watch(_ on: Bool) {
+        watching = on; retry?.invalidate(); retry = nil
+        guard state == .connected, let orbit, let screenPipe else { return }
+        if on { screen.start(); if screenPipe.isNotifying { ask(true) } else { orbit.setNotifyValue(true, for: screenPipe) } } else { ask(false); screen.stop() }
+        if on { retry = .scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] t in if self?.screen.state == .waiting { self?.ask(true) } else { t.invalidate() } } }
+    }
+    private func ask(_ on: Bool) { if let orbit, let pipe { orbit.writeValue(Data([4, on ? 1 : 0]), for: pipe, type: .withResponse) } }
+    private func arrived(_ d: Data) {
+        guard watching else { return }
+        switch screen.decoder.take(d) {
+        case .picture: screen.image = screen.decoder.image(); if screen.state != .live { screen.state = .live }
+        case .off: screen.state = .notShared
+        case .lost: ask(true)
+        case .nothing: break
+        }
+    }
+
     func centralManagerDidUpdateState(_ c: CBCentralManager) {
         switch c.state {
         case .poweredOn:
@@ -81,19 +101,24 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
         guard let s = p.services?.first(where: { $0.uuid == Self.service }) else { central?.cancelPeripheralConnection(p); return }
-        p.discoverCharacteristics([Self.input, Self.output], for: s)
+        p.discoverCharacteristics([Self.input, Self.output, Self.picture], for: s)
     }
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
         pipe = s.characteristics?.first { $0.uuid == Self.input }
+        let found = s.characteristics?.first { $0.uuid == Self.picture }
         guard let out = s.characteristics?.first(where: { $0.uuid == Self.output }) else { return }
-        state = .pairing
+        state = .pairing; screenPipe = found
         p.readValue(for: out)  // protected, so iOS shows its Pair question the first time
     }
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
+        if c.uuid == Self.picture { if let v = c.value { arrived(v) }; return }
         guard c.uuid == Self.output else { return }
         if error != nil { if state == .pairing { disconnect() }; return }
         if let v = c.value, v.count >= 2 { orbitBattery = v[0] <= 100 ? Int(v[0]) : nil; sensors.wants = v[1] }
-        if state != .connected { state = .connected; p.setNotifyValue(true, for: c); let w = sensors.wants; sensors.start(); sensors.wants = w }
+        if state != .connected { state = .connected; p.setNotifyValue(true, for: c); let w = sensors.wants; sensors.start(); sensors.wants = w; if screenPipe == nil { screen.state = .old } else if watching { watch(true) } }
+    }
+    func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
+        if c.uuid == Self.picture, c.isNotifying, watching { ask(true) }
     }
     func peripheral(_ p: CBPeripheral, didModifyServices s: [CBService]) { p.discoverServices([Self.service]) }
 

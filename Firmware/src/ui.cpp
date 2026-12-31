@@ -328,6 +328,7 @@ static int statusIcons(bool clock) {
     textf(286, 6, DIM, F_S, lgfx::top_right, "%d%%", b.pct); x = b.pct > 99 ? 248 : 256;
   }
   if (phone::linked()) { x -= 12; cv.fillRoundRect(x, 5, 8, 12, 2, GOOD); cv.fillRect(x + 2, 7, 4, 7, BG); }
+  if (phone::watched()) { x -= 17; cv.fillEllipse(x + 6, 11, 6, 4, WARN); cv.fillCircle(x + 6, 11, 2, BG); }  // an eye: someone sees this screen
   int h, m; if (clock && phone::clock(h, m)) { x -= 7; textf(x, 6, DIM, F_S, lgfx::top_right, "%02d:%02d", h, m); x -= 34; }
   return x;
 }
@@ -348,7 +349,7 @@ void present() {
     text(160, 68, h < 1 ? "Keep holding to sleep" : "Good night", TXT, F_B, lgfx::top_center); cv.fillRoundRect(80, 93, 160, 7, 3, LINE); cv.fillRoundRect(80, 93, 6 + 154 * h, 7, 3, WARN);
   }
   hw::flush();  // double-buffered push: the transfer overlaps the next frame instead of blocking on it
-  hw::serviceShot();
+  hw::serviceShot(); phone::picture(cv.getBuffer(), true);
   tickClock(); fps += (1 / dt - fps) * .1f;
 }
 
@@ -467,9 +468,9 @@ static bool needsDraw(uint32_t key, uint32_t& last) {
   bool over = hw::sleepHold() > 0 || (hw::lightsAt && millis() - hw::lightsAt < 1100); key = key * 2 + over;
   if (!hw::cfg.still || over || key != last) { last = key; return true; }
   if (hw::cfg.lightFx) ambientLeds();
-  hw::serviceShot(); tickClock(); return false;
+  hw::serviceShot(); phone::picture(cv.getBuffer(), false); tickClock(); return false;
 }
-static uint32_t statusKey() { int h = 0, m = 0; bool c = phone::clock(h, m); const Battery& b = hw::battery(); return (((c ? h * 60 + m + 1 : 0) * 101 + b.pct) * 2 + (b.ma > 5)) * 2 + phone::linked(); }
+static uint32_t statusKey() { int h = 0, m = 0; bool c = phone::clock(h, m); const Battery& b = hw::battery(); return (((c ? h * 60 + m + 1 : 0) * 101 + b.pct) * 2 + (b.ma > 5)) * 4 + phone::linked() * 2 + phone::watched(); }
 
 // Screen saver / always-on display: dims the screen, floats the Orbit logo and the clock,
 // and now and then lets Plush glide past. Any input wakes it; holding the top button still sleeps.

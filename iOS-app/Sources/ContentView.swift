@@ -9,6 +9,8 @@ struct ContentView: View {
     @AppStorage("shareLocation") private var shareLocation = true
     @AppStorage("shareMotion") private var shareMotion = true
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var phase
+    @State private var watch = false
     private var on: Bool { link.state == .connected }
 
     var body: some View {
@@ -20,7 +22,7 @@ struct ContentView: View {
                     Text(detail).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
                 mainButton
-                if on { readings }
+                if on { LiveCard(screen: link.screen) { watch = $0; link.watch($0) }; readings }
                 sharing
                 Text("Your data goes straight to your T-Embed over Bluetooth. It is not stored or sent anywhere else.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -29,6 +31,7 @@ struct ContentView: View {
         }
         .background(night.ignoresSafeArea()).tint(blue)
         .onAppear { sensors.shareLocation = shareLocation; sensors.shareMotion = shareMotion }
+        .onChange(of: phase) { if phase == .background { link.watch(false) } else if phase == .active, watch { link.watch(true) } }
         .onChange(of: shareLocation) { sensors.shareLocation = shareLocation }
         .onChange(of: shareMotion) { sensors.shareMotion = shareMotion }
     }
@@ -105,6 +108,32 @@ private struct Reading: View {
             Text(value).font(.title3.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(14).background(card, in: RoundedRectangle(cornerRadius: 16)).accessibilityElement(children: .combine)
+    }
+}
+/// The T-Embed's screen, as it is right now.
+private struct LiveCard: View {
+    @ObservedObject var screen: LiveScreen
+    let watch: (Bool) -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Row("Live screen", note)
+            if screen.state == .live, let image = screen.image {
+                Image(image, scale: 1, label: Text("The screen of your T-Embed")).resizable().aspectRatio(contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+            if screen.state != .old { Button(screen.state == .off ? "Show live screen" : "Stop") { watch(screen.state == .off) }.buttonStyle(Big(color: Color(red: 0.15, green: 0.19, blue: 0.29), text: .white)) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(16).background(card, in: RoundedRectangle(cornerRadius: 16))
+        .onChange(of: screen.state) { UIApplication.shared.isIdleTimerDisabled = screen.state == .live }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+    private var note: String {
+        switch screen.state {
+        case .off: "See what your T-Embed shows, in real time."
+        case .waiting: "Waiting for the first picture."
+        case .live: "Turn the dial on your T-Embed and watch it here."
+        case .notShared: "Your T-Embed does not share its screen. Turn on Live screen in its Settings."
+        case .old: "Your T-Embed needs a newer Orbit for this. If you just updated it, forget Orbit in your iPhone's Bluetooth settings and connect again."
+        }
     }
 }
 private struct Big: ButtonStyle {

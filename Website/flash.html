@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Orbit Web Flasher</title>
+<meta name="description" content="Install the latest Orbit on your T-Embed CC1101 Plus from your browser.">
+<meta name="theme-color" content="#080a14">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="left">
+  <p class="top"><a href="./">Orbit Link</a></p>
+  <div role="status"><h1 id="title">Install Orbit</h1><p id="detail"></p></div>
+  <div id="pick" hidden></div>
+  <label class="sure" id="sure" hidden><input type="checkbox" id="yes"><span id="sure-text"></span></label>
+  <progress id="bar" max="1" value="0" aria-label="Installing" hidden></progress>
+  <button id="act" hidden></button>
+  <p id="error" role="alert"></p>
+  <section>
+    <h2>How it works</h2>
+    <ol><li>Open this page in Chrome or Edge on a computer.</li><li>Connect your T-Embed CC1101 Plus with a USB cable that carries data.</li><li>Press Connect and pick the T-Embed from the list. It may be called USB JTAG/serial debug unit.</li><li>Choose what to do. Nothing is written before that.</li></ol>
+    <details><summary>The T-Embed is not in the list or does not connect</summary>
+      <ol><li>Close other programs or pages that use the T-Embed, and try another USB cable.</li><li>Start its download mode: keep the dial pressed, press and release the reset button, then let go of the dial. The screen stays dark.</li><li>Press Connect again. After installing, press the reset button once.</li></ol></details>
+    <details><summary>Use a file from this computer</summary>
+      <p>Get <a id="get">Orbit.bin from GitHub</a>, or choose one you built yourself.</p><input type="file" id="file" accept=".bin" aria-label="Orbit.bin"></details>
+  </section>
+  <section><p class="small">The latest release comes from <a href="https://github.com/nxtcoreee3/Orbit/releases/latest">GitHub</a> and is checked before and after it is written. Installing uses <a href="https://github.com/espressif/esptool-js">esptool-js</a> by Espressif (<a href="vendor/esptool-js/LICENSE">Apache 2.0</a>).</p></section>
+</main>
+<script type="module">
+import {Flasher, latest, download, checkApp, choices, supported, DOWNLOAD} from './flasher.js';
+const $ = id => document.getElementById(id); $('get').href = DOWNLOAD;
+let release, app, own = '', flasher, options = [], stage = 'start';  // start, busy, choose, writing, done
+const tidy = s => s.replaceAll('T-Embed', 'T\u2011Embed');  // does not break after the T
+function say(title, detail, error = '') { [title, detail, error] = [title, detail, error].map(tidy); $('title').textContent = title; $('detail').textContent = detail; $('error').textContent = error; }
+function show(next, button) { stage = next; $('act').hidden = !button; $('act').textContent = button || ''; $('act').disabled = false; $('pick').hidden = $('sure').hidden = next !== 'choose'; $('bar').hidden = next !== 'writing'; $('file').disabled = next === 'busy' || next === 'writing'; }
+const what = () => own || release?.name || 'Orbit';
+
+async function start(error = '') {
+  if (!supported()) { show('start'); return say('Use Chrome or Edge on a computer', 'This browser cannot reach USB devices. You can also install Orbit from the SD card with Launcher.'); }
+  show('start', 'Connect');
+  if (!release && !own) try { release = await latest(); } catch (e) { say('Install Orbit', 'Choose a file below, or reload this page to try again.', error || e.message); show('start'); return; }
+  const day = release && new Date(release.date).toLocaleDateString(undefined, {dateStyle: 'long'});
+  say(own ? 'Install your file' : 'Install ' + what(), own ? own + ' is ready. Connect your T-Embed with a USB cable.' : `The latest release, from ${day}. Connect your T-Embed with a USB cable.`, error);
+}
+async function connect() {
+  let port; try { port = await navigator.serial.requestPort({filters: [{usbVendorId: 0x303a}]}); } catch { return; }  // closed the list
+  show('busy');
+  try {
+    if (!app) { say('Downloading ' + what(), 'This takes a few seconds.'); app = await download(release); }
+  } catch (e) { return start(e.message + ' You can choose the file yourself below.'); }
+  try {
+    say('Connecting', 'Reading what is on your T-Embed.'); flasher = new Flasher(); await flasher.connect(port);
+  } catch (e) { await flasher.close(); return start(e.message === 'wrong' ? 'This is not a T-Embed CC1101 Plus, so nothing was written.' : 'The T-Embed did not answer. Start its download mode, described below, and try again.'); }
+  choose();
+}
+function choose() {
+  const c = choices(flasher.table, app.length), many = c.updates.length > 1;
+  options = c.updates.map((slot, i) => ({slot, name: many ? `Update Orbit in slot ${slot.label}` : 'Update Orbit', text: c.alone ? 'Keeps your settings.' : 'Keeps Launcher, your other firmware and your settings.', button: 'Update Orbit'})).reverse();
+  const lost = c.others.length ? c.others.slice(0, -1).join(', ') + (c.others.length > 1 ? ' and ' : '') + c.others.at(-1) : '';
+  options.push({name: c.alone ? 'Erase and install again' : 'Install only Orbit', text: `Erases ${lost || 'everything on it'}, with all settings. Your SD card is not touched.`, button: 'Erase and install', sure: lost ? `I understand that this erases ${lost}.` : "I understand that this erases Orbit's settings."});
+  say('Your T-Embed is connected', c.updates.length ? 'What would you like to do?' : c.tooSmall ? 'The new Orbit no longer fits in its old slot. To keep Launcher, install Orbit.bin with Launcher from the SD card or its web page.' : c.others.length ? 'Orbit is not on it yet. To keep Launcher and your other firmware, install Orbit.bin with Launcher from the SD card or its web page.' : 'It has no firmware that this page knows.');
+  $('pick').replaceChildren(...options.map((o, i) => {
+    const l = document.createElement('label'), r = document.createElement('input'), t = document.createElement('span'), b = document.createElement('b'), s = document.createElement('small');
+    l.className = 'choice'; r.type = 'radio'; r.name = 'way'; r.value = i; r.checked = i === 0 && !!o.slot; r.onchange = chosen; b.textContent = o.name; s.textContent = o.text; t.append(b, s); l.append(r, t); return l;
+  }));
+  $('yes').checked = false; show('choose', 'Continue'); chosen();
+}
+const picked = () => options[$('pick').querySelector('input:checked')?.value];
+function chosen() { const o = picked(); $('sure').hidden = !o?.sure; $('sure-text').textContent = o?.sure || ''; $('act').textContent = o?.button || 'Choose first'; $('act').disabled = !o || (!!o.sure && !$('yes').checked); }
+$('yes').onchange = chosen;
+async function install() {
+  const o = picked(), step = v => { $('bar').value = v; const t = `${Math.round(v * 100)}% done. Keep the cable connected.`; if ($('detail').textContent !== t) $('detail').textContent = t; };
+  show('writing'); say('Installing ' + what(), ''); step(0); let lock; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+  try { await (o.slot ? flasher.update(o.slot, app, step) : flasher.full(app, step)); show('done', 'Install on another T-Embed'); say(what() + ' is installed', o.slot && !choices(flasher.table, 0).alone ? 'If Launcher starts, choose Orbit there. If the screen stays dark, press the reset button.' : 'Your T-Embed starts Orbit now. If the screen stays dark, press the reset button.'); }
+  catch (e) { console.error(e); await flasher.close(); start('Installing stopped before it was finished. ' + (o.slot && choices(flasher.table, 0).others.length ? 'Your other firmware is untouched. ' : '') + 'Connect again and repeat it. If the T-Embed does not answer, start its download mode, described below.'); }
+  lock?.release().catch(() => {});
+}
+$('act').onclick = () => ({start: connect, choose: install, done: () => start()})[stage]?.();
+$('file').onchange = async () => {
+  const f = $('file').files[0]; if (!f) return; await flasher?.close();
+  try { app = checkApp(new Uint8Array(await f.arrayBuffer())); own = f.name; start(); } catch (e) { app = null; own = ''; start(e.message); }
+};
+addEventListener('beforeunload', e => { if (stage === 'writing') e.preventDefault(); });
+start();
+</script>
+</body>
+</html>

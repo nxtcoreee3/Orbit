@@ -19,5 +19,7 @@ void service();                  // now and then: tells the phone the battery le
 bool mediaReady();
 void mediaKey(uint16_t key);
 bool clock(int& h, int& m);      // the phone's time
+bool watched();                  // somebody is looking at the live screen
+void picture(const void* pixels, bool drawn);  // the UI offers its picture here; costs nothing while nobody is watching
 void yieldForWifi(bool on);      // steps aside only when memory is too tight
 }

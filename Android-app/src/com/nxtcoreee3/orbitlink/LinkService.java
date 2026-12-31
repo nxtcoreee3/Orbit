@@ -44,16 +44,22 @@ import java.util.UUID;
 /** Finds the T-Embed, pairs once and keeps the link up, also with the screen off. Everything runs on the main thread. */
 @SuppressLint("MissingPermission")  // allowed() is checked before Bluetooth is touched
 public final class LinkService extends Service {
+    /** The live screen. PRIVATE: Orbit does not share its screen. OLD: this Orbit has no live screen yet. */
+    enum Feed { OFF, WAITING, LIVE, PRIVATE, OLD }
     enum State { OFF, BLUETOOTH_OFF, SEARCHING, CONNECTING, PAIRING, CONNECTED, NEEDS_FORGET }
     static final UUID SERVICE = UUID.fromString("7a0e0001-6c1b-4b8e-9c55-0b17c0de0001"), INPUT = UUID.fromString("7a0e0002-6c1b-4b8e-9c55-0b17c0de0001"),
-            OUTPUT = UUID.fromString("7a0e0003-6c1b-4b8e-9c55-0b17c0de0001"), NOTIFY = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
+            OUTPUT = UUID.fromString("7a0e0003-6c1b-4b8e-9c55-0b17c0de0001"), SCREEN = UUID.fromString("7a0e0004-6c1b-4b8e-9c55-0b17c0de0001"), NOTIFY = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     static final String STOP = "stop", CHANGED = "changed";
 
     // What the screen shows
     static State state = State.OFF;
     static int orbitBattery = -1;
     static Sensors readings;
-    static Runnable onChange;
+    static Runnable onChange, onPicture;
+    static Feed feed = Feed.OFF;
+    static final Screen screen = new Screen();
+    private static LinkService running;
+    private static boolean watching;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<Integer, byte[]> queue = new LinkedHashMap<>();
@@ -61,10 +67,10 @@ public final class LinkService extends Service {
     private Sensors sensors;
     private BluetoothAdapter adapter;
     private BluetoothGatt gatt;
-    private BluetoothGattCharacteristic pipe, status;
+    private BluetoothGattCharacteristic pipe, status, picture;
     private BluetoothLeScanner scanner;
     private PowerManager.WakeLock awake;
-    private boolean wanted, writing;
+    private boolean wanted, writing, refreshed;
     private int wants, refused;
     private long wroteAt, wait = 1000;
 
@@ -79,6 +85,7 @@ public final class LinkService extends Service {
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public void onCreate() {
+        running = this;
         store = store(this);
         sensors = readings = new Sensors(this, store, this::send);
         BluetoothManager m = getSystemService(BluetoothManager.class);
@@ -100,7 +107,7 @@ public final class LinkService extends Service {
     }
 
     @Override public void onDestroy() {
-        wanted = false; main.removeCallbacksAndMessages(null); unregisterReceiver(events);
+        running = null; wanted = false; main.removeCallbacksAndMessages(null); unregisterReceiver(events);
         close(); if (state != State.NEEDS_FORGET) set(State.OFF);
     }
     private void quit() { wanted = false; close(); set(State.OFF); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); }
@@ -155,7 +162,7 @@ public final class LinkService extends Service {
         closeGatt();
         gatt = d.connectGatt(this, patient, callbacks, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, main);
     }
-    private void closeGatt() { BluetoothGatt g = gatt; gatt = null; pipe = status = null; if (g != null) { g.disconnect(); g.close(); } }
+    private void closeGatt() { BluetoothGatt g = gatt; gatt = null; pipe = status = picture = null; feed = Feed.OFF; screen.reset(); if (g != null) { g.disconnect(); g.close(); } }
     private void close() {
         stopScan(); main.removeCallbacks(again); closeGatt(); sensors.stop(); queue.clear(); writing = false; orbitBattery = -1; wants = 0;
         if (awake.isHeld()) awake.release();
@@ -198,6 +205,8 @@ public final class LinkService extends Service {
             BluetoothGattService s = g.getService(SERVICE);
             pipe = s == null ? null : s.getCharacteristic(INPUT); status = s == null ? null : s.getCharacteristic(OUTPUT);
             if (pipe == null || status == null) { lost(); return; }
+            picture = s.getCharacteristic(SCREEN);
+            if (picture == null && !refreshed && forgetServices(g)) { refreshed = true; main.postDelayed(() -> { if (g == gatt && !g.discoverServices()) lost(); }, 300); return; }  // Android remembers what an older Orbit could do
             pipe.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
             set(State.PAIRING);
             if (g.getDevice().getBondState() == BluetoothDevice.BOND_BONDED) ask(); else if (!g.getDevice().createBond()) ask();
@@ -214,9 +223,12 @@ public final class LinkService extends Service {
             BluetoothGattDescriptor d = status.getDescriptor(NOTIFY);
             if (d == null || !notifyOn(g, d)) ready();
         }
-        @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int result) { if (g == gatt && state == State.PAIRING) ready(); }
-        @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] v) { if (g == gatt) news(v); }
-        @SuppressWarnings("deprecation") @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) { if (Build.VERSION.SDK_INT < 33 && g == gatt) news(c.getValue()); }
+        @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int result) {
+            if (g != gatt) return;
+            if (state == State.PAIRING) ready(); else if (watching && d.getCharacteristic().getUuid().equals(SCREEN)) ask(true);
+        }
+        @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] v) { if (g == gatt) arrived(c, v); }
+        @SuppressWarnings("deprecation") @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) { if (Build.VERSION.SDK_INT < 33 && g == gatt) arrived(c, c.getValue()); }
         @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int result) { if (g == gatt) { writing = false; drain(); } }
     };
     @SuppressWarnings("deprecation") private static boolean notifyOn(BluetoothGatt g, BluetoothGattDescriptor d) {
@@ -229,12 +241,46 @@ public final class LinkService extends Service {
         store.edit().putString("orbit", gatt.getDevice().getAddress()).apply();
         if (!awake.isHeld()) awake.acquire();
         set(State.CONNECTED); startSensors();
+        feed = picture == null ? Feed.OLD : Feed.OFF; if (watching) startFeed();
     }
+
+    // ---- the live screen. Orbit only sends it while it is asked for.
+    /** Called by the screen of the app: starts and stops with it, so nothing is sent while nobody looks. */
+    static void watch(boolean on) {
+        watching = on; LinkService s = running; if (s == null || state != State.CONNECTED || s.picture == null) return;
+        if (on) s.startFeed(); else { s.ask(false); feed = Feed.OFF; s.pace(); }
+        if (onChange != null) onChange.run();
+    }
+    private void startFeed() {
+        if (picture == null) return;
+        feed = Feed.WAITING; screen.reset(); pace(); gatt.requestMtu(247); main.removeCallbacks(subscribe); main.postDelayed(subscribe, 400);
+    }
+    // Android does one thing at a time, so this tries again until the first picture has arrived.
+    private final Runnable subscribe = new Runnable() {
+        @Override public void run() {
+            if (!watching || gatt == null || picture == null || feed != Feed.WAITING) return;
+            gatt.setCharacteristicNotification(picture, true); BluetoothGattDescriptor d = picture.getDescriptor(NOTIFY);
+            main.postDelayed(this, d != null && notifyOn(gatt, d) ? 4000 : 300);
+        }
+    };
+    private void ask(boolean on) { send(4, new byte[]{4, (byte) (on ? 1 : 0)}); }
+    private void pace() { if (gatt != null) gatt.requestConnectionPriority(watching || (wants & 2) != 0 ? BluetoothGatt.CONNECTION_PRIORITY_HIGH : BluetoothGatt.CONNECTION_PRIORITY_BALANCED); }
+    private void arrived(BluetoothGattCharacteristic c, byte[] v) {
+        if (!SCREEN.equals(c.getUuid())) { news(v); return; }
+        if (!watching) return;
+        int got = screen.take(v);
+        if (got == Screen.LOST) ask(true);
+        Feed now = got == Screen.PICTURE ? Feed.LIVE : got == Screen.OFF ? Feed.PRIVATE : feed;
+        if (now != feed) { feed = now; if (onChange != null) onChange.run(); }
+        if (got == Screen.PICTURE && onPicture != null) onPicture.run();
+    }
+    /** Not in the official documentation, but the only way to make Android look again at a device it has paired with. */
+    private static boolean forgetServices(BluetoothGatt g) { try { return (Boolean) BluetoothGatt.class.getMethod("refresh").invoke(g); } catch (ReflectiveOperationException | RuntimeException e) { return false; } }
     private void startSensors() { sensors.start(store.getBoolean("location", true) && mayLocate(this), store.getBoolean("motion", true), wants); if (onChange != null) onChange.run(); }
     private void news(byte[] v) {
         if (v == null || v.length < 2) return;
         orbitBattery = (v[0] & 255) <= 100 ? v[0] : -1;
-        if (v[1] != wants) { wants = v[1]; sensors.want(wants); gatt.requestConnectionPriority((wants & 2) != 0 ? BluetoothGatt.CONNECTION_PRIORITY_HIGH : BluetoothGatt.CONNECTION_PRIORITY_BALANCED); }
+        if (v[1] != wants) { wants = v[1]; sensors.want(wants); pace(); }
         if (onChange != null) onChange.run();
     }
 

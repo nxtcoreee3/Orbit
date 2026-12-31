@@ -185,11 +185,11 @@ static void credits() {
 
 // ---------------------------------------------------------------- Settings
 void appSettings() {
-  enum { BRIGHT, VOLUME, RING, STILL, SAVER, UNITS, CARDS, CREDITS, LAUNCHER, SLEEP, N };
+  enum { BRIGHT, VOLUME, RING, STILL, SAVER, SHARE, UNITS, CARDS, CREDITS, LAUNCHER, SLEEP, N };
   static const struct { const char *name, *hint; } row[N] = {
     {"Screen brightness", "Turn: choose    Press: adjust"}, {"Speaker volume", "Turn: choose    Press: adjust"},
     {"Light ring", "Holding the dial does this anywhere"}, {"Static mode", "Holds models still for less lag"},
-    {"Screen saver", "Starts after 45 seconds in the menu"}, {"Speed units", "Turn: choose    Press: switch"},
+    {"Screen saver", "Starts after 45 seconds in the menu"}, {"Live screen", "Lets your phone show this screen"}, {"Speed units", "Turn: choose    Press: switch"},
     {"Show help cards again", "Explains each program once more"}, {"Credits", "Turn: choose    Press: open"},
     {"Back to Launcher", "Turn: choose    Press: leave Orbit"}, {"Sleep", "The top button wakes it again"}};
   int sel = 0; bool edit = false, done = false; float scroll = 0; In in; auto& c = hw::cfg;
@@ -203,6 +203,7 @@ void appSettings() {
         case RING: c.leds = !c.leds; break;
         case STILL: c.still = !c.still; break;
         case SAVER: c.aod = !c.aod; break;
+        case SHARE: c.share = !c.share; break;
         case UNITS: c.mph = !c.mph; break;
         case CARDS: c.seen = 0; c.onboarded = false; done = true; break;
         case CREDITS: credits(); in = In(); hw::flushInput(); break;
@@ -217,8 +218,8 @@ void appSettings() {
     for (int i = 0; i < N; i++) {
       int y = 26 + i * 26 - scroll; if (y < 0 || y > 158) continue; bool on = i == sel; Col ink = on ? BG : DIM;
       panel(8, y, 304, 24, on ? (edit ? WARN : cur->col) : PANEL); text(18, y + 5, row[i].name, on ? BG : TXT, F_M);
-      if (i == RING || i == STILL || i == SAVER) {  // a switch
-        bool v = i == RING ? c.leds : i == STILL ? c.still : c.aod; cv.fillRoundRect(274, y + 6, 28, 12, 6, v ? (on ? BG : GOOD) : (on ? mix(cur->col, BG, .45f) : LINE)); cv.fillCircle(v ? 295 : 280, y + 11, 4, on ? cur->col : v ? BG : DIM);
+      if (i == RING || i == STILL || i == SAVER || i == SHARE) {  // a switch
+        bool v = i == RING ? c.leds : i == STILL ? c.still : i == SAVER ? c.aod : c.share; cv.fillRoundRect(274, y + 6, 28, 12, 6, v ? (on ? BG : GOOD) : (on ? mix(cur->col, BG, .45f) : LINE)); cv.fillCircle(v ? 295 : 280, y + 11, 4, on ? cur->col : v ? BG : DIM);
       } else if (val[i][0]) text(302, y + 5, val[i], ink, F_M, lgfx::top_right);
     }
     cv.clearClipRect(); hw::ledFill(mix(0, cur->col, .3f)); hw::ledShow(); present();

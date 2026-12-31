@@ -40,7 +40,11 @@ public final class MainActivity extends Activity {
     private Button go;
     private LinearLayout readings;
     private final TextView[] values = new TextView[6];
-    private boolean refused;
+    private boolean refused, watch;
+    private LinearLayout feed;
+    private TextView feedNote;
+    private ScreenView picture;
+    private Button feedButton;
 
     static String title(LinkService.State s) {
         switch (s) {
@@ -65,6 +69,16 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private static String note(LinkService.Feed f) {
+        switch (f) {
+            case WAITING: return "Waiting for the first picture.";
+            case LIVE: return "Turn the dial on your T-Embed and watch it here.";
+            case PRIVATE: return "Your T-Embed does not share its screen. Turn on Live screen in its Settings.";
+            case OLD: return "Your T-Embed needs a newer Orbit for this.";
+            default: return "See what your T-Embed shows, in real time.";
+        }
+    }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         store = LinkService.store(this);
@@ -78,6 +92,13 @@ public final class MainActivity extends Activity {
         go = new Button(this); go.setAllCaps(false); go.setTextSize(17); go.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); go.setMinHeight(dp(56)); go.setStateListAnimator(null);
         go.setOnClickListener(v -> tapped()); page.addView(go, gap(24));
         hint = text("", 15, GOLD, false); hint.setGravity(Gravity.CENTER); hint.setPadding(0, dp(8), 0, dp(8)); hint.setOnClickListener(v -> settings()); page.addView(hint, gap(8));
+
+        feed = column(); feed.setBackground(round(CARD)); feed.setPadding(dp(16), dp(14), dp(16), dp(16));
+        feed.addView(text("Live screen", 17, TEXT, true)); feedNote = text("", 14, DIM, false); feed.addView(feedNote, gap(2));
+        picture = new ScreenView(this); feed.addView(picture, gap(12));
+        feedButton = new Button(this); feedButton.setAllCaps(false); feedButton.setTextSize(16); feedButton.setTextColor(TEXT); feedButton.setMinHeight(dp(48)); feedButton.setStateListAnimator(null); feedButton.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), round(0xFF26304A), null));
+        feedButton.setOnClickListener(v -> { watch = LinkService.feed == LinkService.Feed.OFF; LinkService.watch(watch); }); feed.addView(feedButton, gap(12));
+        page.addView(feed, gap(16));
 
         readings = column();
         String[] names = {"Speed", "GPS accuracy", "Compass", "Climbed", "Steps", "Orbit battery"};
@@ -99,8 +120,8 @@ public final class MainActivity extends Activity {
         });
         setContentView(scroll); draw();
     }
-    @Override protected void onStart() { super.onStart(); LinkService.onChange = this::draw; beat.run(); }
-    @Override protected void onStop() { super.onStop(); LinkService.onChange = null; main.removeCallbacks(beat); }
+    @Override protected void onStart() { super.onStart(); LinkService.onChange = this::draw; LinkService.onPicture = () -> picture.show(LinkService.screen.pixels); LinkService.watch(watch); beat.run(); }
+    @Override protected void onStop() { super.onStop(); LinkService.onChange = LinkService.onPicture = null; LinkService.watch(false); main.removeCallbacks(beat); }
     private final Runnable beat = new Runnable() { @Override public void run() { draw(); main.postDelayed(this, 500); } };
 
     // ---- connecting
@@ -141,6 +162,9 @@ public final class MainActivity extends Activity {
                 : on && store.getBoolean("location", true) && !LinkService.mayLocate(this) ? "Location is not allowed, so Speedometer cannot use this phone. Tap here to allow it." : "";
         put(hint, h); hint.setVisibility(h.isEmpty() ? View.GONE : View.VISIBLE);
         readings.setVisibility(on ? View.VISIBLE : View.GONE);
+        LinkService.Feed f = LinkService.feed; boolean live = on && f == LinkService.Feed.LIVE;
+        feed.setVisibility(on ? View.VISIBLE : View.GONE); picture.setVisibility(live ? View.VISIBLE : View.GONE); picture.setKeepScreenOn(live);
+        put(feedNote, note(f)); put(feedButton, f == LinkService.Feed.OFF ? "Show live screen" : "Stop"); feedButton.setVisibility(f == LinkService.Feed.OLD ? View.GONE : View.VISIBLE);
         Sensors r = LinkService.readings; if (!on || r == null) return;
         Location l = r.location; boolean mph = "US GB LR MM".contains(Locale.getDefault().getCountry()) && !Locale.getDefault().getCountry().isEmpty();
         put(values[0], l == null ? "Searching" : Math.round(l.getSpeed() * (mph ? 2.23694 : 3.6)) + (mph ? " mph" : " km/h"));

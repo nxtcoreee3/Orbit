@@ -138,7 +138,7 @@ void save() {
   prefs.putUChar("bri", cfg.bright); prefs.putUChar("vol", cfg.volume);
   prefs.putBool("led", cfg.leds); prefs.putBool("mph", cfg.mph);
   prefs.putBool("onb", cfg.onboarded); prefs.putUInt("seen2", cfg.seen); prefs.putBool("phone", cfg.phone);
-  prefs.putUChar("lfx", cfg.lightFx); prefs.putUChar("lbri", cfg.lightBri); prefs.putFloat("lhue", cfg.lightHue); prefs.putBool("aod", cfg.aod); prefs.putBool("still", cfg.still);
+  prefs.putUChar("lfx", cfg.lightFx); prefs.putUChar("lbri", cfg.lightBri); prefs.putFloat("lhue", cfg.lightHue); prefs.putBool("aod", cfg.aod); prefs.putBool("still", cfg.still); prefs.putBool("share", cfg.share);
 }
 
 bool sdBegin() {
@@ -164,7 +164,7 @@ void begin() {
   cfg.bright = prefs.getUChar("bri", 200); cfg.volume = prefs.getUChar("vol", 6);
   cfg.leds = prefs.getBool("led", true); cfg.mph = prefs.getBool("mph", false);
   cfg.onboarded = prefs.getBool("onb", false); cfg.seen = prefs.getUInt("seen2", 0); cfg.phone = prefs.getBool("phone", false);
-  cfg.lightFx = prefs.getUChar("lfx", 0); cfg.lightBri = prefs.getUChar("lbri", 10); cfg.lightHue = prefs.getFloat("lhue", .5f); cfg.aod = prefs.getBool("aod", true); cfg.still = prefs.getBool("still", false);
+  cfg.lightFx = prefs.getUChar("lfx", 0); cfg.lightBri = prefs.getUChar("lbri", 10); cfg.lightHue = prefs.getFloat("lhue", .5f); cfg.aod = prefs.getBool("aod", true); cfg.still = prefs.getBool("still", false); cfg.share = prefs.getBool("share", true);
 
   SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI);  // before the LCD: this resets the SPI block
   lcd.init();
