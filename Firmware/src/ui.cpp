@@ -2,6 +2,7 @@
 #include "apps.h"
 #include "clk.h"
 #include "phone.h"
+#include "trouble.h"
 #include <algorithm>
 #include <stdarg.h>
 using hw::cv;
@@ -305,7 +306,16 @@ static std::vector<String> wrap(const char* s, int w, const lgfx::IFont* f) {
   if (line.length()) out.push_back(line);
   return out;
 }
+int paragraph(int x, int y, int w, const char* s, Col c, const lgfx::IFont* f, int step) { for (auto& l : wrap(s, w, f)) { text(x, y, l.c_str(), c, f); y += step; } return y; }
+static void error(const char* title, const char* body) {  // a warning sign next to the words
+  int y = 88 - (wrap(title, 210, F_B).size() * 18 + wrap(body, 210, F_M).size() * 15) / 2; float b = anim(.5f + .5f * sinf(t * 2.5f), .5f);
+  for (int i = 3; i; i--) cv.fillTriangle(46, 50 - i * 4, 8 - i * 3, 118 + i * 2, 84 + i * 3, 118 + i * 2, mix(BG, BAD, .07f * (4 - i) * (.5f + b)));
+  cv.fillTriangle(46, 54, 12, 115, 80, 115, BAD); for (int k : {0, 1, 2}) cv.fillCircle(k ? k == 1 ? 12 : 80 : 46, k ? 113 : 56, 4, BAD);
+  cv.fillRoundRect(43, 73, 7, 23, 3, BG); cv.fillCircle(46, 104, 4, BG);
+  paragraph(98, paragraph(98, y, 210, title, mix(BAD, 0xFFFFFFu, .3f), F_B, 18) + 3, 210, body, TXT); glow(BAD, .03f, .5f, 2.5f);
+}
 void message(const char* title, const char* body, Col c) {
+  if (c == BAD) { error(title, body); return; }
   auto l = wrap(body, 270, F_M);
   int h = 34 + l.size() * 15, y = 88 - h / 2;
   panel(14, y, 292, h, PANEL);
@@ -444,9 +454,9 @@ void launch(App& a) {
   uint64_t bit = 1ull << (&a - apps);
   if (!(hw::cfg.seen & bit)) { if (!card(a, "start")) return; hw::cfg.seen |= bit; hw::save(); }
   zoom(a, true);
-  cur = &a; hw::ledFill(0); hw::ledShow();
+  cur = &a; hw::ledFill(0); hw::ledShow(); trouble::at(&a - apps);
   a.run();
-  cur = nullptr;
+  cur = nullptr; trouble::at(-1);
   hw::quiet(); hw::ledFill(0); delay(16); hw::ledShow();
   zoom(a, false);
 }
@@ -535,6 +545,7 @@ static void menuPicture(const Stop* it, int n, float pos, bool loop, float grow,
 }
 
 void home() {
+  trouble::at(-1);
   static int gsel = 0, asel[16] = {}; static bool inside = false; static float gpos = 0;
   float apos = asel[gsel], grow = 1; hw::flushInput();
   uint32_t idleAt = millis(), last = ~0u;

@@ -9,41 +9,93 @@
 /* Begin PBXBuildFile section */
 		063C9C206B482CE8ED590380 /* Camera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 518B4368A346C3F1A3C7791E /* Camera.swift */; };
 		10B2D10B2EB0AAA900F583EE /* Outbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23689DFEF846217B778BB1DC /* Outbox.swift */; };
-		D7AEEEA320086DD6E85283D7 /* Ear.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC9418DC2847EA8F01B8D9FB /* Ear.swift */; };
 		207AA60F6FA2C8A2A94B84E5 /* Packets.swift in Sources */ = {isa = PBXBuildFile; fileRef = D090DBF5B901B26B54692717 /* Packets.swift */; };
+		4E1F35F803197569F12E9BE9 /* Ear.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE5860A37124AA5A83E7530D /* Ear.swift */; };
 		5A8E0C6C0AA11233C38E6A27 /* Screen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A92E9773F7077E1F6AB3FE7 /* Screen.swift */; };
+		640228690F80D0D022BD42B5 /* OrbitLive.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 67F92D57AED6AF3F0967B82E /* OrbitLive.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		68377D461AB68F19244F17D2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 36190B061713111AD0F3D33B /* Assets.xcassets */; };
 		6B8F9BA352375E7C7690DD15 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F359FEEFD5A1A02BE02F9F35 /* ContentView.swift */; };
+		89F01E5268F859E44ECDF192 /* OrbitLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6187B44686615D42C2B6740D /* OrbitLive.swift */; };
 		A83884983DA526163509881A /* Sensors.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C480B0B945523C65725A53 /* Sensors.swift */; };
 		B1DEE73B1DD1346210EDD17E /* Link.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F9D275993B7483B17F8A115 /* Link.swift */; };
+		B89F687D95082009BD5E0C3F /* Island.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89FADCB5701D17862F36B06C /* Island.swift */; };
 		C493A7356A7021FD7288BCFB /* Spotify.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4A09BE6BF6FDB3287B808E1 /* Spotify.swift */; };
+		C8020E0BC28CFF1D8A6A6528 /* OrbitActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34175B816FC035C0F140B5F0 /* OrbitActivity.swift */; };
 		D1AE6028948EE148B5C85032 /* Beta.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2AD20CA19352E624AEF39CF /* Beta.swift */; };
 		DADEFD1CAF1F18003C67745B /* OrbitLinkApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17848DAC657071BBB78F0816 /* OrbitLinkApp.swift */; };
+		F9FF2D3022C4E6A83B689269 /* OrbitActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34175B816FC035C0F140B5F0 /* OrbitActivity.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		BF00E9B16B187162BF5A5929 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9981F13015F914D156727E7C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACD78A3F4F148623BE4E73C7;
+			remoteInfo = OrbitLive;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		53C0B36C92255E27528EDED9 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				640228690F80D0D022BD42B5 /* OrbitLive.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		17848DAC657071BBB78F0816 /* OrbitLinkApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrbitLinkApp.swift; sourceTree = "<group>"; };
 		1A92E9773F7077E1F6AB3FE7 /* Screen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Screen.swift; sourceTree = "<group>"; };
 		23689DFEF846217B778BB1DC /* Outbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Outbox.swift; sourceTree = "<group>"; };
-		EC9418DC2847EA8F01B8D9FB /* Ear.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ear.swift; sourceTree = "<group>"; };
+		34175B816FC035C0F140B5F0 /* OrbitActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrbitActivity.swift; sourceTree = "<group>"; };
 		36190B061713111AD0F3D33B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		518B4368A346C3F1A3C7791E /* Camera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Camera.swift; sourceTree = "<group>"; };
 		575D252448B25CB0994B8049 /* OrbitLink.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = OrbitLink.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		6187B44686615D42C2B6740D /* OrbitLive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrbitLive.swift; sourceTree = "<group>"; };
+		67F92D57AED6AF3F0967B82E /* OrbitLive.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = OrbitLive.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		89FADCB5701D17862F36B06C /* Island.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Island.swift; sourceTree = "<group>"; };
 		8F9D275993B7483B17F8A115 /* Link.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Link.swift; sourceTree = "<group>"; };
 		C4A09BE6BF6FDB3287B808E1 /* Spotify.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Spotify.swift; sourceTree = "<group>"; };
 		D090DBF5B901B26B54692717 /* Packets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Packets.swift; sourceTree = "<group>"; };
 		D0C480B0B945523C65725A53 /* Sensors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sensors.swift; sourceTree = "<group>"; };
+		D204B3C44C994822F7341A11 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		D2AD20CA19352E624AEF39CF /* Beta.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Beta.swift; sourceTree = "<group>"; };
+		DE5860A37124AA5A83E7530D /* Ear.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ear.swift; sourceTree = "<group>"; };
 		F359FEEFD5A1A02BE02F9F35 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
+		744353ADA9EE4C3DB2EB417C /* Live */ = {
+			isa = PBXGroup;
+			children = (
+				D204B3C44C994822F7341A11 /* Info.plist */,
+				6187B44686615D42C2B6740D /* OrbitLive.swift */,
+			);
+			path = Live;
+			sourceTree = "<group>";
+		};
 		CF2036532843312ABBB0E5C8 /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				575D252448B25CB0994B8049 /* OrbitLink.app */,
+				67F92D57AED6AF3F0967B82E /* OrbitLive.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		D75AE99E24E5E10C1475FEB9 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				34175B816FC035C0F140B5F0 /* OrbitActivity.swift */,
+			);
+			path = Shared;
 			sourceTree = "<group>";
 		};
 		E694FAB871FC2D0C7CCD32D0 /* Sources */ = {
@@ -53,10 +105,11 @@
 				D2AD20CA19352E624AEF39CF /* Beta.swift */,
 				518B4368A346C3F1A3C7791E /* Camera.swift */,
 				F359FEEFD5A1A02BE02F9F35 /* ContentView.swift */,
+				DE5860A37124AA5A83E7530D /* Ear.swift */,
+				89FADCB5701D17862F36B06C /* Island.swift */,
 				8F9D275993B7483B17F8A115 /* Link.swift */,
 				17848DAC657071BBB78F0816 /* OrbitLinkApp.swift */,
 				23689DFEF846217B778BB1DC /* Outbox.swift */,
-				EC9418DC2847EA8F01B8D9FB /* Ear.swift */,
 				D090DBF5B901B26B54692717 /* Packets.swift */,
 				1A92E9773F7077E1F6AB3FE7 /* Screen.swift */,
 				D0C480B0B945523C65725A53 /* Sensors.swift */,
@@ -68,6 +121,8 @@
 		E7C8E57ABA9AC03A3DB49277 = {
 			isa = PBXGroup;
 			children = (
+				744353ADA9EE4C3DB2EB417C /* Live */,
+				D75AE99E24E5E10C1475FEB9 /* Shared */,
 				E694FAB871FC2D0C7CCD32D0 /* Sources */,
 				CF2036532843312ABBB0E5C8 /* Products */,
 			);
@@ -76,16 +131,35 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		ACD78A3F4F148623BE4E73C7 /* OrbitLive */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 71354F5C7346FF4860DBC976 /* Build configuration list for PBXNativeTarget "OrbitLive" */;
+			buildPhases = (
+				1C819E459FCF22682997BCF9 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = OrbitLive;
+			packageProductDependencies = (
+			);
+			productName = OrbitLive;
+			productReference = 67F92D57AED6AF3F0967B82E /* OrbitLive.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		B2C061369825A0252EB13D34 /* OrbitLink */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = F68DF1B939FD999E77DA7BFB /* Build configuration list for PBXNativeTarget "OrbitLink" */;
 			buildPhases = (
 				2463A92FA007D444870C7BC1 /* Sources */,
 				DC00BBD39DDD3AACE4CF511C /* Resources */,
+				53C0B36C92255E27528EDED9 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				B82D975108B979A8ECC15935 /* PBXTargetDependency */,
 			);
 			name = OrbitLink;
 			packageProductDependencies = (
@@ -103,6 +177,9 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					ACD78A3F4F148623BE4E73C7 = {
+						ProvisioningStyle = Automatic;
+					};
 					B2C061369825A0252EB13D34 = {
 						ProvisioningStyle = Automatic;
 					};
@@ -123,6 +200,7 @@
 			projectRoot = "";
 			targets = (
 				B2C061369825A0252EB13D34 /* OrbitLink */,
+				ACD78A3F4F148623BE4E73C7 /* OrbitLive */,
 			);
 		};
 /* End PBXProject section */
@@ -139,6 +217,15 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		1C819E459FCF22682997BCF9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F9FF2D3022C4E6A83B689269 /* OrbitActivity.swift in Sources */,
+				89F01E5268F859E44ECDF192 /* OrbitLive.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		2463A92FA007D444870C7BC1 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -146,10 +233,12 @@
 				D1AE6028948EE148B5C85032 /* Beta.swift in Sources */,
 				063C9C206B482CE8ED590380 /* Camera.swift in Sources */,
 				6B8F9BA352375E7C7690DD15 /* ContentView.swift in Sources */,
+				4E1F35F803197569F12E9BE9 /* Ear.swift in Sources */,
+				B89F687D95082009BD5E0C3F /* Island.swift in Sources */,
 				B1DEE73B1DD1346210EDD17E /* Link.swift in Sources */,
+				C8020E0BC28CFF1D8A6A6528 /* OrbitActivity.swift in Sources */,
 				DADEFD1CAF1F18003C67745B /* OrbitLinkApp.swift in Sources */,
 				10B2D10B2EB0AAA900F583EE /* Outbox.swift in Sources */,
-				D7AEEEA320086DD6E85283D7 /* Ear.swift in Sources */,
 				207AA60F6FA2C8A2A94B84E5 /* Packets.swift in Sources */,
 				5A8E0C6C0AA11233C38E6A27 /* Screen.swift in Sources */,
 				A83884983DA526163509881A /* Sensors.swift in Sources */,
@@ -159,7 +248,30 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		B82D975108B979A8ECC15935 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACD78A3F4F148623BE4E73C7 /* OrbitLive */;
+			targetProxy = BF00E9B16B187162BF5A5929 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		1A008D16FA01FDC879C01281 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = Live/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.nxtcoreee3.orbitlink.live;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 		1FFF715215C23D8F9D5C32CD /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -195,7 +307,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -208,7 +320,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.4;
+				MARKETING_VERSION = 1.5;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -270,7 +382,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -289,7 +401,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.4;
+				MARKETING_VERSION = 1.5;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -298,6 +410,21 @@
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		4F94010523A54FBDB1B70EBA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = Live/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.nxtcoreee3.orbitlink.live;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
@@ -320,6 +447,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		71354F5C7346FF4860DBC976 /* Build configuration list for PBXNativeTarget "OrbitLive" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4F94010523A54FBDB1B70EBA /* Debug */,
+				1A008D16FA01FDC879C01281 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		8AFA13693AF6276ECDEE2DC3 /* Build configuration list for PBXProject "OrbitLink" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

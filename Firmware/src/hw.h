@@ -42,7 +42,7 @@
 #define H 170
 #define LEDS 8
 #define AUDIO_RATE 16000
-#define ORBIT_VERSION "1.1.3"
+#define ORBIT_VERSION "1.1.4"
 
 typedef uint32_t Col;  // always RGB888; LovyanGFX reads uint32_t as 24-bit colour
 
@@ -91,6 +91,7 @@ void led(int i, Col c);
 void ledFill(Col c);
 void ledMeter(float v, Col lo, Col hi);  // v 0..1
 void ledShow();
+const Col* ledNow();             // the colours of the ring right now, LEDS of them. Black while the lights are off
 // speaker
 void spkWrite(const int16_t* mono, size_t n, bool block);
 void tick(int hz, int ms = 8);
@@ -109,6 +110,8 @@ float sleepHold();        // 0..1 while the top button is held on its way to sle
 bool dialDown();          // the dial is pressed right now, here or in Orbit Link
 extern bool ownDial;      // the program uses holding the dial itself, so it does not switch the lights
 void remote(int turn, uint8_t buttons);  // from Orbit Link: steps of the dial, and which buttons are down (1 dial, 2 top)
+enum : uint8_t { ASK_LIGHTS = 1, ASK_FIND };
+void ask(uint8_t what);   // from Orbit Link, also from its notification: switch the light ring, or beep and flash to be found
 // microphone, 16 kHz. It shares its hardware with the radio sampler: only one of them at a time
 bool micBegin();
 size_t micRead(int16_t* to, size_t n, int ms);  // returns how many samples it got

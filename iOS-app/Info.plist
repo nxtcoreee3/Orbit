@@ -32,6 +32,8 @@
 	<string>Movement, height changes and steps are sent over Bluetooth to your own T-Embed, for Motion Lab.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Photos and videos you take with Phone Camera are saved in Photos.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>

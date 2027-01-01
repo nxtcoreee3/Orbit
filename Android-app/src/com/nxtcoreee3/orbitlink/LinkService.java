@@ -30,6 +30,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -57,11 +58,17 @@ public final class LinkService extends Service {
     enum State { OFF, BLUETOOTH_OFF, SEARCHING, CONNECTING, PAIRING, CONNECTED, NEEDS_FORGET }
     static final UUID SERVICE = UUID.fromString("7a0e0001-6c1b-4b8e-9c55-0b17c0de0001"), INPUT = UUID.fromString("7a0e0002-6c1b-4b8e-9c55-0b17c0de0001"),
             OUTPUT = UUID.fromString("7a0e0003-6c1b-4b8e-9c55-0b17c0de0001"), SCREEN = UUID.fromString("7a0e0004-6c1b-4b8e-9c55-0b17c0de0001"), NOTIFY = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
-    static final String STOP = "stop", CHANGED = "changed", MIRROR = "mirror";
+    static final String STOP = "stop", CHANGED = "changed", MIRROR = "mirror", LIGHTS = "lights", FIND = "find", HIDE = "hide";
 
     // What the screen shows
     static State state = State.OFF;
     static int orbitBattery = -1;
+    /** The eight lights around the dial, as they shine right now, or null. */
+    static int[] ring;
+    /** Told by Orbit for the notification: what is open there, and when its timer rings on the clock of System.currentTimeMillis(). 0 is no timer. */
+    private static String program = "";
+    private static boolean charging, lights = true;
+    private static long timerEnd;
     static Sensors readings;
     static Runnable onChange, onPicture;
     static Feed feed = Feed.OFF;
@@ -77,6 +84,8 @@ public final class LinkService extends Service {
     private static boolean watching;
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private boolean hidden;  // swiped away: stays away until the next connection
+    private Object shown;  // what the notification says, so it only changes when something did
     private final Map<Integer, byte[]> queue = new LinkedHashMap<>();
     private final ArrayDeque<byte[]> orders = new ArrayDeque<>();  // buttons and text: every one counts, in this order
     private int buttons;
@@ -124,10 +133,12 @@ public final class LinkService extends Service {
 
     @Override public int onStartCommand(Intent i, int flags, int id) {
         String action = i == null ? null : i.getAction();
+        if (HIDE.equals(action) && wanted) { hidden = true; return START_STICKY; }
         boolean share = MIRROR.equals(action), on = foreground(share || mirror != null);
         if (STOP.equals(action) || (!on && !share) || !allowed(this) || adapter == null) { quit(); return START_NOT_STICKY; }
         if (share) { if (on) startMirror(i); else report(2, 1, 0, 0); return START_STICKY; }
-        if (CHANGED.equals(action) && wanted) { if (state == State.CONNECTED) startSensors(); return START_STICKY; }
+        if (LIGHTS.equals(action) || FIND.equals(action)) { if (!wanted) { quit(); return START_NOT_STICKY; } order(new byte[]{15, (byte) (FIND.equals(action) ? 2 : 1)}); return START_STICKY; }
+        if (CHANGED.equals(action) && wanted) { tellNotification(true); if (state == State.CONNECTED) startSensors(); return START_STICKY; }
         if (!wanted) { wanted = true; refused = 0; wait = 1000; look(); }
         return START_STICKY;
     }
@@ -152,12 +163,37 @@ public final class LinkService extends Service {
     private Notification notification() {
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, LinkService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(this, "link").setSmallIcon(R.drawable.note).setColor(0xFF7DA2FF).setContentTitle(MainActivity.title(state)).setContentText(state == State.CONNECTED ? "Sharing your phone's sensors with Orbit" : MainActivity.detail(state))
-                .setContentIntent(open).setOngoing(true).setShowWhen(false).addAction(new Notification.Action.Builder(null, "Disconnect", stop).build()).build();
+        boolean on = state == State.CONNECTED; long now = System.currentTimeMillis(); boolean timer = on && timerEnd > now;
+        Notification.Builder b = new Notification.Builder(this, "link").setSmallIcon(R.drawable.note).setColor(0xFF7DA2FF).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(timer);
+        if (timer) b.setWhen(timerEnd).setUsesChronometer(true).setChronometerCountDown(true);
+        if (!on) b.setContentTitle(MainActivity.title(state)).setContentText(MainActivity.detail(state));
+        else {
+            b.setContentTitle(orbitBattery < 0 ? "Orbit is connected" : "Orbit " + orbitBattery + "%" + (charging ? ", charging" : ""));
+            b.setContentText(program.isEmpty() ? "Sharing your phone's sensors with Orbit" : program + (timer ? " is open. The timer is running." : " is open"));
+            b.addAction(button(2, LIGHTS, lights ? "Lights off" : "Lights on")).addAction(button(3, FIND, "Find Orbit"));
+        }
+        b.setDeleteIntent(PendingIntent.getService(this, 4, new Intent(this, LinkService.class).setAction(HIDE), PendingIntent.FLAG_IMMUTABLE));
+        b.addAction(new Notification.Action.Builder(null, "Disconnect", stop).build());
+        // Android 16 shows it in the status bar and on the lock screen. On a Galaxy with One UI 8 or newer that is the Now Bar.
+        if (on && Build.VERSION.SDK_INT >= 36 && store.getBoolean("bar", true)) {
+            Bundle ask = new Bundle(); ask.putBoolean("android.requestPromotedOngoing", true); b.addExtras(ask);
+            if (!timer && orbitBattery >= 0) b.setShortCriticalText(orbitBattery + "%");
+            if (orbitBattery >= 0) b.setStyle(new Notification.ProgressStyle().setStyledByProgress(false).setProgress(orbitBattery).addProgressSegment(new Notification.ProgressStyle.Segment(100).setColor(orbitBattery < 15 ? 0xFFFF5C5C : charging ? 0xFF4ADE80 : 0xFF7DA2FF)));
+        }
+        return b.build();
     }
+    private Notification.Action button(int id, String action, String name) {
+        return new Notification.Action.Builder(null, name, PendingIntent.getService(this, id, new Intent(this, LinkService.class).setAction(action), PendingIntent.FLAG_IMMUTABLE)).build();
+    }
+    private void tellNotification(boolean anyway) {
+        Object now = Arrays.asList(state, orbitBattery, charging, lights, program, timerEnd); if (!wanted || !anyway && (hidden || now.equals(shown))) return;
+        shown = now; getSystemService(NotificationManager.class).notify(1, notification());
+    }
+    /** What the phone does with it: null when this Android has no such thing, otherwise whether it is allowed. */
+    static Boolean barAllowed(Context c) { return Build.VERSION.SDK_INT < 36 ? null : (Boolean) c.getSystemService(NotificationManager.class).canPostPromotedNotifications(); }
     private void set(State s) {
         boolean changed = state != s; state = s;
-        if (changed && wanted) getSystemService(NotificationManager.class).notify(1, notification());
+        if (changed) tellNotification(false);
         if (onChange != null) onChange.run();
     }
 
@@ -190,7 +226,7 @@ public final class LinkService extends Service {
     }
     private void closeGatt() { BluetoothGatt g = gatt; gatt = null; pipe = status = picture = null; feed = Feed.OFF; screen.reset(); project(NOTHING); ear.close(); outbox.reset(); askedRoom = 0; if (g != null) { g.disconnect(); g.close(); } }
     private void close() {
-        stopScan(); main.removeCallbacks(again); closeGatt(); sensors.stop(); queue.clear(); orders.clear(); buttons = 0; typeKind = 0; writing = false; orbitBattery = -1; wants = 0; main.removeCallbacks(holding);
+        stopScan(); main.removeCallbacks(again); closeGatt(); sensors.stop(); queue.clear(); orders.clear(); buttons = 0; typeKind = 0; writing = false; orbitBattery = -1; program = ""; timerEnd = 0; charging = false; ring = null; wants = 0; main.removeCallbacks(holding);
         if (awake.isHeld()) awake.release();
     }
     private void lost() {
@@ -244,7 +280,7 @@ public final class LinkService extends Service {
         private void read(BluetoothGatt g, byte[] v, int result) {
             if (g != gatt) return;
             if (result != BluetoothGatt.GATT_SUCCESS) { if (g.getDevice().getBondState() == BluetoothDevice.BOND_BONDED) lost(); return; }
-            news(v);
+            if (!extra(v)) news(v);
             if (state != State.PAIRING) return;
             g.setCharacteristicNotification(status, true);
             BluetoothGattDescriptor d = status.getDescriptor(NOTIFY);
@@ -267,7 +303,7 @@ public final class LinkService extends Service {
         refused = 0; wait = 1000;
         store.edit().putString("orbit", gatt.getDevice().getAddress()).apply();
         if (!awake.isHeld()) awake.acquire();
-        set(State.CONNECTED); startSensors();
+        hidden = false; set(State.CONNECTED); startSensors(); wish();
         feed = picture == null ? Feed.OLD : Feed.OFF; if (watching) startFeed();
     }
 
@@ -275,7 +311,7 @@ public final class LinkService extends Service {
     /** Called by the screen of the app: starts and stops with it, so nothing is sent while nobody looks. */
     static void watch(boolean on) {
         watching = on; LinkService s = running; if (s == null || state != State.CONNECTED || s.picture == null) return;
-        if (on) s.startFeed(); else { s.ask(false); feed = Feed.OFF; s.pace(); }
+        s.wish(); if (on) s.startFeed(); else { ring = null; s.ask(false); feed = Feed.OFF; s.pace(); }
         if (onChange != null) onChange.run();
     }
     private void startFeed() {
@@ -290,10 +326,29 @@ public final class LinkService extends Service {
             main.postDelayed(this, d != null && notifyOn(gatt, d) ? 4000 : 300);
         }
     };
+    /** 1: the colours of the light ring, only while somebody looks. 2: battery, timer and the open program. */
+    private void wish() { if (state == State.CONNECTED) order(new byte[]{14, (byte) (watching ? 3 : 2)}); }
+    /** The messages for the ring and the notification are explained in Firmware/src/phone.cpp. */
+    private boolean extra(byte[] v) {
+        if (v == null || v.length < 1) return false;
+        switch (v[0] & 255) {
+            case 0xA6: if (v.length < 17) return true; if (!watching) return true; int[] c = new int[8]; for (int i = 0; i < 8; i++) c[i] = shine((v[1 + i * 2] & 255) | (v[2 + i * 2] & 255) << 8); ring = c; if (onChange != null) onChange.run(); return true;
+            case 0xA7: if (v.length < 6) return true; orbitBattery = (v[1] & 255) <= 100 ? v[1] : -1; charging = (v[2] & 1) != 0; lights = (v[2] & 2) != 0;
+                timerEnd = (v[2] & 4) == 0 ? 0 : System.currentTimeMillis() + ((v[3] & 255) | (v[4] & 255) << 8 | (v[5] & 255) << 16) * 1000L; break;
+            case 0xA8: program = new String(v, 1, v.length - 1, StandardCharsets.US_ASCII); if (program.equals("Menu")) program = ""; break;
+            default: return false;
+        }
+        tellNotification(false); if (onChange != null) onChange.run(); return true;
+    }
+    /** The lights look much brighter than their numbers, so dark colours are lifted and keep their hue. */
+    static int shine(int v) {
+        float r = (v >> 11) / 31f, g = (v >> 5 & 63) / 63f, b = (v & 31) / 31f, most = Math.max(r, Math.max(g, b)); if (most == 0) return 0;
+        return Math.round((float) Math.pow(most, .45) * 255) << 24 | Math.round(r / most * 255) << 16 | Math.round(g / most * 255) << 8 | Math.round(b / most * 255);
+    }
     private void ask(boolean on) { send(4, new byte[]{4, (byte) (on ? 1 : 0)}); }
     private void pace() { if (gatt != null) gatt.requestConnectionPriority(watching || see != NOTHING || (wants & (2 | HEAR)) != 0 ? BluetoothGatt.CONNECTION_PRIORITY_HIGH : BluetoothGatt.CONNECTION_PRIORITY_BALANCED); }
     private void arrived(BluetoothGattCharacteristic c, byte[] v) {
-        if (!SCREEN.equals(c.getUuid())) { if (Ear.isVoice(v)) ear.take(v); else news(v); return; }
+        if (!SCREEN.equals(c.getUuid())) { if (Ear.isVoice(v)) ear.take(v); else if (!extra(v)) news(v); return; }
         if (!watching) return;
         int got = screen.take(v);
         if (got == Screen.LOST) ask(true);
@@ -315,7 +370,7 @@ public final class LinkService extends Service {
         if (what != see) project(what);
         if (pressed && see == SPOTIFY && spotify != null) spotify.order(on, level);
         if (see != NOTHING && onAim != null) onAim.changed(pressed);
-        if (onChange != null) onChange.run();
+        tellNotification(false); if (onChange != null) onChange.run();
     }
 
     /** Orbit wants its radio voices to be heard here. It uses its own speaker until this phone says that it plays. Said again now and then, as a message can get lost. */

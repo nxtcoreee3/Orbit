@@ -66,6 +66,7 @@ uint32_t lightsAt = 0;
 bool fastCanvas = false;
 volatile bool i2cBusy = false;
 static Adafruit_NeoPixel ring(LEDS, PIN_LED, NEO_GRB + NEO_KHZ800);
+static Col shade[LEDS];  // what the ring shows, for the apps
 static RotaryEncoder enc(PIN_ENC_A, PIN_ENC_B, RotaryEncoder::LatchMode::TWO03);
 static Preferences prefs;
 static bool shotPending = false;
@@ -243,7 +244,7 @@ void serviceShot() {
 // Holding the dial switches the light ring on any screen; the choice is remembered.
 void toggleLights() {
   cfg.leds = !cfg.leds; lightsAt = millis() | 1; save();
-  if (!cfg.leds) { ring.clear(); ring.show(); }
+  if (!cfg.leds) { ledFill(0); ring.show(); }
   tick(cfg.leds ? 1760 : 660, 40);
 }
 
@@ -260,6 +261,13 @@ void remote(int turn, uint8_t buttons) {
 }
 static bool pressed(int pin, int i, uint32_t now) { return !digitalRead(pin) || ((farBtn >> i & 1) && now - farAt < 1500) || (int32_t)(farUntil[i] - now) > 0; }
 bool dialDown() { return okDown; }
+static volatile bool findMe = false;
+void ask(uint8_t what) { if (what == ASK_LIGHTS) { portENTER_CRITICAL(&evMux); evLights++; portEXIT_CRITICAL(&evMux); } else if (what == ASK_FIND) findMe = true; }
+static void beHeard() {  // loud and bright, whatever the settings say
+  findMe = false; uint8_t loud = cfg.volume; bool on = cfg.leds; cfg.volume = 10; cfg.leds = true;
+  for (int i = 0; i < 8; i++) { ledFill(i & 1 ? 0 : 0xFFFFFF); ring.show(); if (!(i & 1)) tick(2350, 60); delay(110); }
+  cfg.volume = loud; cfg.leds = on;
+}
 static void readButtons(void*) {
   static Button okBtn, backBtn(500, 1700); uint32_t now = millis();
   auto a = okBtn.step(pressed(PIN_OK, 0, now), now), b = backBtn.step(pressed(PIN_BACK, 1, now), now); okDown = okBtn.was;
@@ -285,6 +293,7 @@ In poll() {
   console(in, lights); phone::service();
   if (sleep) { save(); sleepNow(); }
   if (lights) toggleLights();
+  if (findMe && !okDown) beHeard();
   if (in.turn) tick(1800, 4);
   if (in.click) tick(2600, 10);
   if (in.back) tick(900, 12);
@@ -311,7 +320,8 @@ const Battery& battery() {
   return b;
 }
 
-void led(int i, Col c) { ring.setPixelColor((i % LEDS + LEDS) % LEDS, cfg.leds ? c : 0); }
+void led(int i, Col c) { i = (i % LEDS + LEDS) % LEDS; shade[i] = cfg.leds ? c : 0; ring.setPixelColor(i, shade[i]); }
+const Col* ledNow() { return shade; }
 void ledFill(Col c) { for (int i = 0; i < LEDS; i++) led(i, c); }
 void ledShow() { static uint32_t at; if (millis() - at < 15) return; at = millis(); ring.show(); }
 void ledMeter(float v, Col lo, Col hi) {

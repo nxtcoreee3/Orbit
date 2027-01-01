@@ -173,6 +173,10 @@ public final class MainActivity extends Activity {
     /** Behind the gear: Spotify, and who made this. */
     private void openSettings() {
         LinearLayout page = column(); page.setPadding(dp(20), dp(16), dp(20), dp(32)); TextView head = text("Settings", 28, TEXT, true); if (Build.VERSION.SDK_INT >= 28) head.setAccessibilityHeading(true); page.addView(head);
+        if (LinkService.barAllowed(this) != null) {
+            LinearLayout bar = card(page); bar.setPadding(0, 0, 0, 0); bar.addView(choice("Now Bar and lock screen", "Shows Orbit's battery and the open program while it is connected", "bar"));
+            if (!LinkService.barAllowed(this)) { Button allow = quiet("Allow live notifications"); allow.setOnClickListener(v -> { try { startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); } catch (android.content.ActivityNotFoundException e) { settings(); } }); LinearLayout.LayoutParams lp = gap(0); lp.setMargins(dp(16), 0, dp(16), dp(16)); bar.addView(allow, lp); }
+        }
         LinearLayout box = card(page); box.addView(text("Spotify Remote", 17, TEXT, true)); spotNote = text("", 14, DIM, false); box.addView(spotNote, gap(2));
         spotHelp = text("1. Open Spotify's developer page, sign in and create an app. Choose Web API.\n2. As redirect address, enter " + Spotify.BACK + "\n3. Copy the Client ID of your app and paste it here.", 14, DIM, false); spotHelp.setTextIsSelectable(true); box.addView(spotHelp, gap(10));
         client = new EditText(this); client.setTextColor(TEXT); client.setHintTextColor(DIM); client.setHint("Client ID"); client.setTextSize(16); client.setSingleLine(true); client.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD); client.setBackground(round(0xFF26304A)); client.setPadding(dp(14), dp(12), dp(14), dp(12)); client.setMinHeight(dp(48)); client.setText(store.getString("spotifyClient", "")); box.addView(client, gap(10));
@@ -239,7 +243,7 @@ public final class MainActivity extends Activity {
         readings.setVisibility(on ? View.VISIBLE : View.GONE);
         LinkService.Feed f = LinkService.feed; boolean live = on && f == LinkService.Feed.LIVE;
         feed.setVisibility(on ? View.VISIBLE : View.GONE); picture.setVisibility(live ? View.VISIBLE : View.GONE); picture.setKeepScreenOn(live);
-        controls.setVisibility(live ? View.VISIBLE : View.GONE); if (!live) dial.letGo(); showTyping(on ? LinkService.typeKind : 0);
+        controls.setVisibility(live ? View.VISIBLE : View.GONE); if (!live) dial.letGo(); dial.lights(live ? LinkService.ring : null); showTyping(on ? LinkService.typeKind : 0);
         drawBeta(on ? LinkService.see : 0); put(feedNote, note(f)); put(feedButton, f == LinkService.Feed.OFF ? "Show live screen" : "Stop"); feedButton.setVisibility(f == LinkService.Feed.OLD ? View.GONE : View.VISIBLE);
         Sensors r = LinkService.readings; if (!on || r == null) return;
         Location l = r.location; boolean mph = "US GB LR MM".contains(Locale.getDefault().getCountry()) && !Locale.getDefault().getCountry().isEmpty();

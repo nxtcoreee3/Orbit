@@ -1,5 +1,6 @@
 #include "apps.h"
 #include "phone.h"
+#include "trouble.h"
 #include "ui.h"
 SET_LOOP_TASK_STACK_SIZE(20 * 1024);
 
@@ -171,11 +172,11 @@ Group groups[] = {
 const int groupCount = sizeof(groups) / sizeof(groups[0]);
 
 void setup() {
-  hw::begin();
+  trouble::starting(); hw::begin(); bool safe = trouble::boot();
   for (int i = 0; i < appCount; i++) { apps[i].icon(apps[i].mesh); apps[i].mesh.f.shrink_to_fit(); }
   for (int i = 0; i < groupCount; i++) { groups[i].icon(groups[i].mesh); groups[i].mesh.f.shrink_to_fit(); }
-  if (!hw::wokeToRing()) ui::splash(); else hw::setBright(hw::cfg.bright);
-  phone::restore();
+  if (trouble::tell() || safe || hw::wokeToRing()) hw::setBright(hw::cfg.bright); else ui::splash();
+  if (safe) hw::cfg.phone = false; phone::restore();  // Phone Link can be switched on again by hand
   if (!hw::cfg.onboarded) ui::tutorial();
 }
 void loop() { ui::home(); }

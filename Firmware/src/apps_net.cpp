@@ -167,7 +167,7 @@ void appRemote() {
   phone::start(true); auto key = [](uint16_t k) { phone::mediaKey(k); };
   static const struct { const char* n; uint16_t k; } act[] = {{"Volume", 0}, {"Track", 0}, {"Brightness", 0}}; int mode = 0; float spin = 0, goal = 0, pop = 0; uint32_t clickAt = 0; In in;
   for (bool linked;;) { linked = phone::mediaReady(); if (!frame(in, linked ? "Turn: adjust    Press: play    Press twice: mode" : "Top button: back")) break;
-    if (!linked) { spinner(160, 52, cur->col); message("Waiting for your phone or computer", "Open its Bluetooth settings and choose \"Orbit\".", cur->col); present(); continue; }
+    if (!linked) { spinner(160, 52, cur->col); message("Waiting for your device", "Open its Bluetooth settings and choose \"Orbit\".", cur->col); present(); continue; }
     if (in.turn) { static const uint16_t up[] = {0xE9, 0xB5, 0x6F}, dn[] = {0xEA, 0xB6, 0x70}; int n = mode == 1 ? 1 : min(abs(in.turn), 6); for (int i = 0; i < n; i++) key(in.turn > 0 ? up[mode] : dn[mode]); goal += in.turn * .4f; }
     if (in.click) { if (clickAt && millis() - clickAt < 350) { mode = (mode + 1) % 3; clickAt = 0; } else clickAt = millis(); }
     if (clickAt && millis() - clickAt > 350) { clickAt = 0; key(0xCD); pop = 1; }

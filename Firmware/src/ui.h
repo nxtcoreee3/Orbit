@@ -60,7 +60,8 @@ void textf(int x, int y, Col c, const lgfx::IFont* f, lgfx::textdatum_t d, const
 void clipText(int x, int y, int w, const String& s, Col c, const lgfx::IFont* f);
 void bar(int x, int y, int w, int h, float v, Col c);
 void panel(int x, int y, int w, int h, Col c);
-void message(const char* title, const char* body, Col c);  // centred notice inside a frame
+void message(const char* title, const char* body, Col c);  // centred notice inside a frame. With BAD it is the error screen: something does not work
+int paragraph(int x, int y, int w, const char* s, Col c, const lgfx::IFont* f = &fonts::DejaVu12, int step = 15);  // returns the y below it
 App* find(void (*run)());  // the program behind a run function
 bool card(App& a, const char* press, const char* corner = nullptr);  // description card; true = dial pressed
 void launch(App& a);

@@ -3,6 +3,7 @@
 #include "nfc.h"
 #include "phone.h"
 #include "pics.h"
+#include "trouble.h"
 #include "ui.h"
 #include <IRrecv.h>
 #include <IRremoteESP8266.h>
@@ -215,20 +216,28 @@ float cl = cloud(x / 480.f, y / 240.f); if (cl > .54f) c = mix(c, 0xFFFFFF, std:
 }
 
 // ---------------------------------------------------------------- Settings
+static void problems() {  // the screens nobody hopes to see, to look at
+  static const char* const k[] = {"Failed to boot", "Error", "Something went wrong", "System crashed", "Crash Orbit for real"};
+  for (int i; (i = chooseMenu("Problem screens", k, 5, cur->col)) >= 0;) {
+    if (i == 4) { hw::save(); trouble::crash(); }
+    if (i == 1) { In in; while (frame(in, "Press: return") && !in.click) { message("Sub-GHz radio not answering", "This is only an example. Your radio is fine.", BAD); present(); } hw::flushInput(); }
+    else trouble::preview(i == 0 ? trouble::NO_BOOT : i == 2 ? trouble::WRONG : trouble::CRASHED);
+  }
+}
 void appSettings() {
-  enum { BRIGHT, VOLUME, RING, STILL, SAVER, SHARE, SOUND, UNITS, CARDS, DEV, VERSION, CREDITS, LAUNCHER, SLEEP, N };
+  enum { BRIGHT, VOLUME, RING, STILL, SAVER, SHARE, SOUND, UNITS, CARDS, DEV, VERSION, CREDITS, LAUNCHER, SLEEP, TROUBLE, N };  // TROUBLE stays last: only there with Developer Options
   static const struct { const char *name, *hint; } row[N] = {
     {"Screen brightness", "Turn: choose    Press: adjust"}, {"Speaker volume", "Turn: choose    Press: adjust"},
     {"Light ring", "Holding the dial does this anywhere"}, {"Static mode", "Holds models still for less lag"},
     {"Screen saver", "Starts after 45 seconds in the menu"}, {"Live screen", "Lets your phone show this screen"}, {"Radio voices", "Heard here, or in the Orbit Link app"}, {"Speed units", "Turn: choose    Press: switch"},
     {"Show help cards again", "Explains each program once more"}, {"Developer Options", "Shows Beta Projects in the menu"},
     {"Orbit version", "New versions: nxtcoreee3.github.io/Orbit"}, {"Credits", "Turn: choose    Press: open"},
-    {"Back to Launcher", "Turn: choose    Press: leave Orbit"}, {"Sleep", "The top button wakes it again"}};
+    {"Back to Launcher", "Turn: choose    Press: leave Orbit"}, {"Sleep", "The top button wakes it again"}, {"Problem screens", "See what Orbit shows when it breaks"}};
   int sel = 0; bool edit = false, done = false; float scroll = 0; In in; auto& c = hw::cfg;
   while (frame(in, edit ? "Turn: change    Press: done" : row[sel].hint)) {
     if (edit && sel == BRIGHT) { c.bright = constrain(c.bright + in.turn * 12, 15, 255); hw::setBright(c.bright); }
     else if (edit) c.volume = constrain(c.volume + in.turn, 0, 10);
-    else if (in.turn) { sel = constrain(sel + in.turn, 0, N - 1); done = false; }
+    else if (in.turn) { sel = constrain(sel + in.turn, 0, N - 1 - !c.dev); done = false; }
     if (in.click) {
       switch (sel) {
         case BRIGHT: case VOLUME: edit = !edit; break;
@@ -244,13 +253,14 @@ void appSettings() {
         case CREDITS: credits(); in = In(); hw::flushInput(); break;
         case LAUNCHER: hw::save(); hw::toLauncher(); break;
         case SLEEP: hw::save(); hw::sleepNow(); break;
+        case TROUBLE: problems(); in = In(); hw::flushInput(); break;
       }
       hw::save();
     }
     char val[N][12] = {}; snprintf(val[BRIGHT], 12, "%d%%", c.bright * 100 / 255); if (c.volume) snprintf(val[VOLUME], 12, "%d of 10", c.volume); else strcpy(val[VOLUME], "muted");
     strcpy(val[SOUND], c.viaPhone ? "phone" : "speaker"); strcpy(val[UNITS], c.mph ? "mph" : "km/h"); if (done) strcpy(val[CARDS], "done"); strcpy(val[VERSION], ORBIT_VERSION);
-    scroll += (constrain(sel - 2, 0, N - 5) * 26 - scroll) * glide(.3f); cv.setClipRect(0, 23, W, 134);
-    for (int i = 0; i < N; i++) {
+    scroll += (constrain(sel - 2, 0, N - 5 - !c.dev) * 26 - scroll) * glide(.3f); cv.setClipRect(0, 23, W, 134);
+    for (int i = 0; i < N - !c.dev; i++) {
       int y = 26 + i * 26 - scroll; if (y < 0 || y > 158) continue; bool on = i == sel; Col ink = on ? BG : DIM;
       panel(8, y, 304, 24, on ? (edit ? WARN : cur->col) : PANEL); text(18, y + 5, row[i].name, on ? BG : TXT, F_M);
       if (i == RING || i == STILL || i == SAVER || i == SHARE || i == DEV) {  // a switch

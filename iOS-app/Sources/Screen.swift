@@ -48,6 +48,17 @@ struct ScreenDecoder {
     }
 }
 
+/// The eight lights around the T-Embed's dial, as they shine right now. Empty while Orbit does not tell, the first one is on the right.
+final class Ring: ObservableObject {
+    struct Light: Equatable { var red = 0.0, green = 0.0, blue = 0.0, glow = 0.0 }
+    @Published var colors: [Light] = []
+    /// The lights look much brighter than their numbers, so dark colours are lifted and keep their hue.
+    static func color(_ v: UInt16) -> Light {
+        let r = Double(v >> 11) / 31, g = Double(v >> 5 & 63) / 63, b = Double(v & 31) / 31, most = max(r, g, b)
+        return most == 0 ? Light() : Light(red: r / most, green: g / most, blue: b / most, glow: pow(most, 0.45))
+    }
+}
+
 /// What the app shows of it. Apart from `Link`, so a new picture only redraws the picture.
 final class LiveScreen: ObservableObject {
     enum State { case off, waiting, live, notShared, old }  // old: this Orbit has no live screen yet

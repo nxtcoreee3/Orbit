@@ -35,6 +35,7 @@ static void saveAlarm() { Preferences p; p.begin("clock", false); p.putUChar("h"
 static int64_t toAlarm() { int64_t d = al.h * 3600 + al.m * 60 - localSec() % 86400; return d > 0 ? d : d + 86400; }  // seconds until it rings next
 static void arm() { int64_t now = localSec(); rungDay = now % 86400 >= al.h * 3600 + al.m * 60 ? now / 86400 : 0; snooze = 0; }  // a time that has passed today waits for tomorrow
 
+int timer() { return ringAt ? std::max<int64_t>(0, (ringAt - us() + 999999) / 1000000) : -1; }
 uint32_t wakeIn() {
   load(); int64_t best = 0, now = us(); auto take = [&](int64_t s) { s = std::max<int64_t>(s, 1); if (!best || s < best) best = s; };
   if (ringAt) take((ringAt - now) / 1000000); if (snooze) take((snooze - now) / 1000000); if (al.on && known()) take(toAlarm()); return best;

@@ -11,12 +11,16 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     static let picture = CBUUID(string: "7A0E0004-6C1B-4B8E-9C55-0B17C0DE0001")
 
-    @Published private(set) var state: State = .off { didSet { if state != .connected { screenPipe = nil; orders = []; sending = false; let go = holding; holding = nil; go?.invalidate(); buttons = 0; if typing != nil { typing = nil }; beta.closed(); ear.close(); if screen.state != .off { screen.stop() } } } }
+    @Published private(set) var state: State = .off { didSet { if state != .connected { screenPipe = nil; orders = []; sending = false; let go = holding; holding = nil; go?.invalidate(); buttons = 0; if typing != nil { typing = nil }; beta.closed(); ear.close(); if screen.state != .off { screen.stop() }; ring.colors = [] }; if state != oldValue { linkChanged() } } }
     @Published private(set) var orbitBattery: Int?
     /// What Orbit wants typed right now, while its keyboard is open.
     struct Typing: Equatable { enum Kind: UInt8 { case message = 1, password, town, name }; let kind: Kind, max: Int }
     @Published private(set) var typing: Typing?
-    let sensors: Sensors, screen = LiveScreen(), beta = Beta(), ear = Ear()
+    let sensors: Sensors, screen = LiveScreen(), beta = Beta(), ear = Ear(), ring = Ring()
+    /// What Orbit told last, for the Dynamic Island. `heard` is false for an Orbit that is too old to tell.
+    private var now = OrbitActivity.ContentState(), heard = false, asked: (what: OrbitAsk, at: Date)?
+    private lazy var island = Island()
+    var appIsOpen = true { didSet { if appIsOpen { showIsland() } } }
     private var central: CBCentralManager?, orbit: CBPeripheral?, pipe: CBCharacteristic?, screenPipe: CBCharacteristic?, watching = false, retry: Timer?
     private var orders: [Data] = [], sending = false, buttons: UInt8 = 0, holding: Timer?
     private let store = UserDefaults.standard
@@ -29,7 +33,8 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         beta.order = { [weak self] in self?.order($0) }
         beta.room = { [weak self] in self?.orbit?.maximumWriteValueLength(for: .withoutResponse) ?? 20 }
         beta.quick = { [weak self] m in guard let self, let orbit = self.orbit, let pipe = self.pipe, orbit.canSendWriteWithoutResponse else { return false }; orbit.writeValue(m, for: pipe, type: .withoutResponse); return true }
-        if wanted { wake() }
+        OrbitAsk.run = { [weak self] in self?.ask($0) }
+        if wanted { wake() } else { island.end() }
     }
 
     func connect() { wanted = true; state = .searching; central == nil ? wake() : look() }
@@ -62,10 +67,33 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     func watch(_ on: Bool) {
         watching = on; retry?.invalidate(); retry = nil
         guard state == .connected, let orbit, let screenPipe else { return }
-        if on { screen.start(); if screenPipe.isNotifying { ask(true) } else { orbit.setNotifyValue(true, for: screenPipe) } } else { ask(false); screen.stop() }
+        wish(); if on { screen.start(); if screenPipe.isNotifying { ask(true) } else { orbit.setNotifyValue(true, for: screenPipe) } } else { ask(false); screen.stop() }
         if on { retry = .scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] t in if self?.screen.state == .waiting { self?.ask(true) } else { t.invalidate() } } }
     }
     private func ask(_ on: Bool) { order(Data([4, on ? 1 : 0])) }
+    /// 1: the colours of the light ring, only while somebody looks. 2: battery, timer and the open program.
+    private func wish() { order(Data([14, watching ? 3 : 2])) }
+
+    // The Dynamic Island and the Lock Screen
+    /// A button there can wake the app, which then has to find Orbit first.
+    func ask(_ what: OrbitAsk) { if state == .connected { order(Data([15, what.rawValue])) } else { asked = (what, .now) } }
+    private func linkChanged() {
+        if state == .off || state == .needsForget || state == .notAllowed { now = .init(); heard = false; asked = nil; island.end(); return }
+        if state == .connected { island.fresh(); wish(); if let a = asked, a.at.timeIntervalSinceNow > -8 { ask(a.what) }; asked = nil }
+        showIsland()
+    }
+    func showIsland() { if state == .connected || heard || island.isUp { now.linked = state == .connected; if now.battery == nil { now.battery = orbitBattery }; island.show(now, appIsOpen: appIsOpen) } }
+    /// True when it was one of the messages for the ring or the Dynamic Island. They are explained in Firmware/src/phone.cpp.
+    private func news(_ v: [UInt8]) -> Bool {
+        switch v.first {
+        case 0xA6 where v.count >= 17: ring.colors = (0..<8).map { Ring.color(UInt16(v[1 + $0 * 2]) | UInt16(v[2 + $0 * 2]) << 8) }; return true
+        case 0xA7 where v.count >= 6:
+            now.battery = v[1] <= 100 ? Int(v[1]) : nil; orbitBattery = now.battery; now.charging = v[2] & 1 != 0; now.lights = v[2] & 2 != 0
+            let left = Int(v[3]) | Int(v[4]) << 8 | Int(v[5]) << 16; now.timer = v[2] & 4 != 0 ? .now.addingTimeInterval(Double(left)) : nil; heard = true; showIsland(); return true
+        case 0xA8: now.program = String(decoding: v.dropFirst(), as: UTF8.self); if now.program == "Menu" { now.program = "" }; if heard { showIsland() }; return true
+        default: return false
+        }
+    }
     private func arrived(_ d: Data) {
         guard watching else { return }
         switch screen.decoder.take(d) {
@@ -163,9 +191,10 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         guard c.uuid == Self.output else { return }
         if let v = c.value, Ear.isVoice(v) { ear.take(v); return }
         if error != nil { if state == .pairing { disconnect() }; return }
+        if let v = c.value, news([UInt8](v)) { return }
         if let v = c.value, v.count >= 2 { orbitBattery = v[0] <= 100 ? Int(v[0]) : nil; sensors.wants = v[1]; let t = v.count >= 4 ? Typing.Kind(rawValue: v[2]).map { Typing(kind: $0, max: Int(v[3])) } : nil; if t != typing { typing = t } }
         if state != .connected { state = .connected; p.setNotifyValue(true, for: c); let w = sensors.wants; sensors.start(); sensors.wants = w; if screenPipe == nil { screen.state = .old } else if watching { watch(true) } }
-        if let v = c.value { beta.status([UInt8](v)); hear(v.count >= 2 && v[1] & 16 != 0) }
+        showIsland(); if let v = c.value { beta.status([UInt8](v)); hear(v.count >= 2 && v[1] & 16 != 0) }
     }
     /// Orbit wants its radio voices to be heard here. It uses its own speaker until this phone says that it plays.
     private func hear(_ on: Bool) {
@@ -183,6 +212,7 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         if let i = a.firstIndex(of: "-picture"), let p = CGDataProvider(filename: a[i + 1]) { screen.image = CGImage(pngDataProviderSource: p, decode: nil, shouldInterpolate: false, intent: .defaultIntent); screen.state = .live }
         if let i = a.firstIndex(of: "-beta"), let k = UInt8(a[i + 1]).flatMap(Beta.See.init) { beta.demo(k) }
         if a.contains("-ear") { hear(true) }
+        if let i = a.firstIndex(of: "-news") { for m in a[i + 1].split(separator: "/") { _ = news(m.split(separator: ",").compactMap { UInt8($0) }) } }
         if let i = a.firstIndex(of: "-type"), let k = UInt8(a[i + 1]).flatMap(Typing.Kind.init) { typing = Typing(kind: k, max: 56) }
     }
     #endif

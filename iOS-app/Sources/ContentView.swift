@@ -1,3 +1,4 @@
+import ActivityKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -9,6 +10,7 @@ struct ContentView: View {
     @ObservedObject var sensors: Sensors
     @AppStorage("shareLocation") private var shareLocation = true
     @AppStorage("shareMotion") private var shareMotion = true
+    @AppStorage("island") private var island = true
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var phase
     @State private var watch = false
@@ -40,7 +42,8 @@ struct ContentView: View {
         .sheet(isPresented: $settings) { SettingsSheet(spotify: link.beta.spotify) }
         .background(night.ignoresSafeArea()).tint(blue)
         .onAppear { sensors.shareLocation = shareLocation; sensors.shareMotion = shareMotion }
-        .onChange(of: phase) { if phase == .background { link.watch(false) } else if phase == .active, watch { link.watch(true) } }
+        .onChange(of: phase) { if phase == .background { link.watch(false) } else if phase == .active, watch { link.watch(true) }; link.appIsOpen = phase == .active }
+        .onChange(of: island) { link.showIsland() }
         .onChange(of: shareLocation) { sensors.shareLocation = shareLocation }
         .onChange(of: shareMotion) { sensors.shareMotion = shareMotion }
     }
@@ -129,7 +132,7 @@ private struct LiveCard: View {
             Row("Live screen", note)
             if screen.state == .live, let image = screen.image {
                 Image(image, scale: 1, label: Text("The screen of your T-Embed")).resizable().aspectRatio(contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 10))
-                Dial(turn: link.turn) { link.press(.dial, $0) }.frame(maxWidth: 208).frame(maxWidth: .infinity)
+                Dial(ring: link.ring, turn: link.turn) { link.press(.dial, $0) }.frame(maxWidth: 208).frame(maxWidth: .infinity)
                 HoldButton(title: "Back", spoken: "Top button: back") { link.press(.top, $0) }
             }
             if screen.state != .old { Button(screen.state == .off ? "Show live screen" : "Stop") { watch(screen.state == .off) }.buttonStyle(Big(color: Color(red: 0.15, green: 0.19, blue: 0.29), text: .white)) }
@@ -199,6 +202,8 @@ private struct BetaCard: View {
 private struct SettingsSheet: View {
     @ObservedObject var spotify: Spotify
     @State private var client = ""
+    @AppStorage("island") private var island = true
+    private let islandsOff = !ActivityAuthorizationInfo().areActivitiesEnabled
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     private let quiet = Color(red: 0.15, green: 0.19, blue: 0.29)
@@ -206,6 +211,8 @@ private struct SettingsSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
+                    Toggle(isOn: $island) { Row("Dynamic Island and Lock Screen", islandsOff ? "Turn on Live Activities for Orbit Link in the Settings of your iPhone." : "Shows Orbit's battery and the open program while it is connected, with buttons for the lights and to find it.") }
+                        .padding(16).background(card, in: RoundedRectangle(cornerRadius: 16))
                     VStack(alignment: .leading, spacing: 12) {
                         Row("Spotify Remote", spotify.error ?? (spotify.signedIn ? "Connected. Open Spotify Remote in Beta Projects on your T-Embed. The sound stays where Spotify plays." : "Shows on your T-Embed what is playing and controls it. Spotify wants everybody to use a key of their own. It needs Spotify Premium and takes a few minutes, once."))
                         if spotify.signedIn { Button("Disconnect Spotify") { spotify.signOut() }.buttonStyle(Big(color: quiet, text: .white)) } else { key }
@@ -240,6 +247,7 @@ private struct SettingsSheet: View {
 }
 /// The T-Embed's dial: drag around the ring to turn it, press the middle to press it. A press lasts as long as the finger does.
 private struct Dial: View {
+    @ObservedObject var ring: Ring
     let turn: (Int) -> Void, press: (Bool) -> Void
     @GestureState private var touch: CGPoint?  // empties itself also when iOS takes the touch away
     @State private var pressing = false
@@ -254,7 +262,8 @@ private struct Dial: View {
             let r = g.size.width / 2
             ZStack {
                 Circle().fill(Color(red: 0.15, green: 0.19, blue: 0.29))
-                ForEach(0..<20, id: \.self) { i in Circle().fill(turning ? blue : Color(white: 0.55)).frame(width: i == 0 ? 12 : 6).offset(x: cos(shown + Double(i) * step) * r * 0.8, y: sin(shown + Double(i) * step) * r * 0.8) }
+                if ring.colors.count == 8 { lights(r) }
+                ForEach(0..<20, id: \.self) { i in Circle().fill(turning ? blue : Color(white: 0.55)).frame(width: i == 0 ? 11 : 6).offset(x: cos(shown + Double(i) * step) * r * 0.7, y: sin(shown + Double(i) * step) * r * 0.7) }
                 Circle().fill(pressing ? blue : night).frame(width: r * 1.04)
                 Text("Press").font(.headline)
             }
@@ -276,6 +285,16 @@ private struct Dial: View {
         .accessibilityElement(children: .ignore).accessibilityLabel("Dial").accessibilityHint("Swipe up or down to turn it, double tap to press it").accessibilityAddTraits(.isButton)
         .accessibilityAdjustableAction { turn($0 == .increment ? 1 : -1) }
         .accessibilityAction { press(true); press(false) }
+    }
+    /// The T-Embed's light ring, soft between the lights like behind its frosted cover.
+    private func lights(_ r: CGFloat) -> some View {
+        let c = ring.colors.map { Color(red: $0.red, green: $0.green, blue: $0.blue).opacity($0.glow) }, g = AngularGradient(colors: c + [c[0]], center: .center)
+        return ZStack {
+            Circle().strokeBorder(Color.black.opacity(0.35), lineWidth: r * 0.13)
+            Circle().strokeBorder(g, lineWidth: r * 0.13)
+            Circle().strokeBorder(g, lineWidth: r * 0.13).blur(radius: r * 0.09).opacity(0.8)
+        }
+        .animation(.linear(duration: 0.08), value: ring.colors).accessibilityHidden(true)
     }
     private func letGo() { turning = false; if pressing { pressing = false; press(false) } }
 }

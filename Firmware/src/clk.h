@@ -8,6 +8,7 @@ void set(uint32_t epoch, int utcMin);    // seconds since 1970 in UTC, and the m
 bool hm(int& h, int& m);                 // local time of day, false when it is not known
 int64_t us();                            // runs on through sleep; use it for differences
 bool service();                          // call once per picture: rings when something is due. True when it took over the screen
+int timer();                             // seconds left on the running timer, -1 when none runs
 uint32_t wakeIn();                       // seconds until something rings, 0 = nothing set
 extern uint32_t rings;                   // counts up with every ring, so a still picture knows it was drawn over
 }

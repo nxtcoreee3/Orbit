@@ -162,9 +162,37 @@ The picture travels over Bluetooth, straight from your T-Embed. Only what change
 
 In the Android and iPhone apps you can also use Orbit from your phone while the live screen is on. Drag around the ring to turn the dial, press the middle to press it, and use **Back** for the top button. Holding works too, for example to talk in Orbit Network. The T-Embed's own microphone picks up your voice, not the phone's. The website only shows the screen.
 
+The ring around the dial in the apps glows in the same colours as the light ring on your T-Embed, at the same moment. This needs Orbit 1.1.4 and Orbit Link 1.5.
+
 When Orbit opens its keyboard, the apps show a text field, so you can type there. This also works without the live screen.
 
 <img src="previews/live-screen.png" width="260" alt="The live screen in Orbit Link on iPhone">
+
+## Dynamic Island, Now Bar and lock screen
+
+While Orbit Link 1.5 is connected, your phone shows Orbit's battery, the open program and a running timer without opening the app. Two buttons switch the light ring on or off and make Orbit beep and flash, so you can find it.
+
+- **iPhone:** connect with the app open. Orbit then appears in the Dynamic Island, and on the lock screen of iPhones without one. Hold the Dynamic Island to see the buttons. iOS ends it after eight hours; open the app to start it again.
+- **Samsung and other Android phones:** it needs Android 16, which is One UI 8 or newer on a Galaxy. If nothing appears in the Now Bar, tap the gear in the app and choose **Allow live notifications**. Which apps may use the Now Bar depends on your One UI version. Everywhere else it is a normal notification with the same buttons.
+
+You can turn it off in the settings of the app.
+
+<img src="previews/dynamic-island.png" width="720" alt="Orbit in the Dynamic Island and on the lock screen, and the light ring in the app">
+
+## When something goes wrong
+
+Orbit tells you what happened instead of just starting again.
+
+| Screen | When | What you can do |
+|---|---|---|
+| **Error** | A part does not answer, such as the radio | Read what is wrong and go back |
+| **Something went wrong** | A program crashed | Open it again or go to the menu |
+| **System crashed** | The menu crashed, or Orbit crashed three times in a row | Go on, or use Safe start |
+| **Failed to boot** | Orbit could not start twice in a row | Try again, or use Safe start |
+
+**Safe start** leaves out Bluetooth and the start animation. **Details** shows what to write in a bug report. To see the screens without a real problem, turn on **Developer Options** and choose **System > Settings > Problem screens**.
+
+![The four problem screens](previews/problem-screens.png)
 
 ## Buttons
 
@@ -190,7 +218,8 @@ The T-Embed has no GPS or motion sensor. The Orbit Link app sends your phone's p
 
 1. On a computer, download `OrbitLink.ipa` and install [Sideloadly](https://sideloadly.io) or [AltStore](https://altstore.io).
 2. Connect your iPhone, choose the IPA in the tool and sign in with your Apple Account.
-3. If your iPhone asks, turn on **Developer Mode** under Settings, Privacy & Security, and trust your account under Settings, General, VPN & Device Management.
+3. If the tool asks about app extensions, keep them. The Dynamic Island needs the one inside.
+4. If your iPhone asks, turn on **Developer Mode** under Settings, Privacy & Security, and trust your account under Settings, General, VPN & Device Management.
 
 With a free Apple Account, refresh the app in the same tool every 7 days. The website cannot connect from an iPhone, because Safari does not support Bluetooth.
 
