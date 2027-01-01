@@ -173,7 +173,16 @@ When Orbit opens its keyboard, the apps show a text field, so you can type there
 While Orbit Link 1.5 is connected, your phone shows Orbit's battery, the open program and a running timer without opening the app. Two buttons switch the light ring on or off and make Orbit beep and flash, so you can find it.
 
 - **iPhone:** connect with the app open. Orbit then appears in the Dynamic Island, and on the lock screen of iPhones without one. Hold the Dynamic Island to see the buttons. iOS ends it after eight hours; open the app to start it again.
-- **Samsung and other Android phones:** it needs Android 16, which is One UI 8 or newer on a Galaxy. If nothing appears in the Now Bar, tap the gear in the app and choose **Allow live notifications**. Which apps may use the Now Bar depends on your One UI version. Everywhere else it is a normal notification with the same buttons.
+- **Samsung Galaxy:** the Now Bar needs One UI 8 or newer and one extra setting, see below. Without it you get a normal notification with the same buttons.
+- **Other Android phones:** Android 16 can show it as a live notification. Older versions show a normal notification with the same buttons.
+
+**To see Orbit in the Now Bar on a Galaxy:** Samsung only lets apps from its own list in, unless you allow all apps.
+
+1. Open **Settings > About phone > Software information** and tap **Build number** seven times.
+2. Open **Settings > Developer options** and turn on **Live notifications for all apps**.
+3. Disconnect Orbit in the app and connect again.
+
+If the gear in the app shows **Allow live notifications**, tap that too.
 
 You can turn it off in the settings of the app.
 
