@@ -17,3 +17,18 @@ struct Button {
   // 0..1: how far a long press has come, once it is too long for a click
   float progress(uint32_t now) const { return !was || now - at < clickMs ? 0 : held || now - at >= holdMs ? 1 : (float)(now - at - clickMs) / (holdMs - clickMs); }
 };
+// The dial and the top button. Pressed together they are neither a click nor a hold, until both are let go again.
+struct Pair {
+  Button ok, back{500, 1700}; bool both = false, early = false; uint32_t seen = 0;  // early: the dial was held before, for talking
+  struct Events { Button::Event ok = Button::NONE, back = Button::NONE; bool together = false; };
+  Events step(bool okDown, bool backDown, uint32_t now) {
+    Events e;
+    if (both) { early &= okDown; if (okDown || backDown) seen = now; else if (now - seen > 40) { both = false; ok.was = back.was = false; ok.at = back.at = now; } return e; }
+    e.ok = ok.step(okDown, now); e.back = back.step(backDown, now);
+    if (ok.was && back.was && !back.held) { early = talking(now); both = e.together = true; seen = now; e.ok = e.back = Button::NONE; }
+    return e;
+  }
+  float sleeping(uint32_t now) const { return both ? 0 : back.progress(now); }
+  // For talking: a moment later than the press, so that a screenshot does not switch the radio to sending. Talking goes on when the screenshot comes later.
+  bool talking(uint32_t now) const { return ok.was && now - ok.at > 110 && (!both || early); }
+};

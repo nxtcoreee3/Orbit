@@ -42,7 +42,7 @@
 #define H 170
 #define LEDS 8
 #define AUDIO_RATE 16000
-#define ORBIT_VERSION "1.1.4"
+#define ORBIT_VERSION "1.1.5"
 
 typedef uint32_t Col;  // always RGB888; LovyanGFX reads uint32_t as 24-bit colour
 

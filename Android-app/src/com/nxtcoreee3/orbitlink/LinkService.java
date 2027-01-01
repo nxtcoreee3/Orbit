@@ -39,6 +39,7 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.widget.Toast;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
@@ -326,8 +327,22 @@ public final class LinkService extends Service {
             main.postDelayed(this, d != null && notifyOn(gatt, d) ? 4000 : 300);
         }
     };
-    /** 1: the colours of the light ring, only while somebody looks. 2: battery, timer and the open program. */
-    private void wish() { if (state == State.CONNECTED) order(new byte[]{14, (byte) (watching ? 3 : 2)}); }
+    /** 1: the colours of the light ring, only while somebody looks. 2: battery, timer and the open program. 4: screenshots. */
+    private void wish() { if (state == State.CONNECTED) order(new byte[]{14, (byte) (watching ? 7 : 6)}); }
+    /** A screenshot of Orbit goes straight to the gallery. */
+    private final Letter letter = new Letter(png -> {
+        boolean ok = Gallery.save(this, png); pace();
+        Toast.makeText(this, ok ? "Screenshot of Orbit saved in your gallery" : Build.VERSION.SDK_INT < 29 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED ? "Allow storage for Orbit Link in Android's settings to get screenshots" : "The screenshot could not be saved", Toast.LENGTH_LONG).show();
+        return ok ? Letter.SAVED : Letter.CANNOT;
+    });
+    private void piece(byte[] v) {
+        boolean offer = (v[0] & 255) == 0xA9; byte[] a = letter.take(v, SystemClock.elapsedRealtime()); if (a == null) return;
+        if (offer && a[2] == Letter.SEND && gatt != null) {
+            gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
+            if (outbox.room < 200 && !writing) { gatt.requestMtu(247); main.postDelayed(() -> order(a), 400); return; }  // long messages are ten times faster
+        }
+        order(a);
+    }
     /** The messages for the ring and the notification are explained in Firmware/src/phone.cpp. */
     private boolean extra(byte[] v) {
         if (v == null || v.length < 1) return false;
@@ -348,7 +363,7 @@ public final class LinkService extends Service {
     private void ask(boolean on) { send(4, new byte[]{4, (byte) (on ? 1 : 0)}); }
     private void pace() { if (gatt != null) gatt.requestConnectionPriority(watching || see != NOTHING || (wants & (2 | HEAR)) != 0 ? BluetoothGatt.CONNECTION_PRIORITY_HIGH : BluetoothGatt.CONNECTION_PRIORITY_BALANCED); }
     private void arrived(BluetoothGattCharacteristic c, byte[] v) {
-        if (!SCREEN.equals(c.getUuid())) { if (Ear.isVoice(v)) ear.take(v); else if (!extra(v)) news(v); return; }
+        if (!SCREEN.equals(c.getUuid())) { if (Ear.isVoice(v)) ear.take(v); else if (Letter.isPiece(v)) piece(v); else if (!extra(v)) news(v); return; }
         if (!watching) return;
         int got = screen.take(v);
         if (got == Screen.LOST) ask(true);

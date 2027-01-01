@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		063C9C206B482CE8ED590380 /* Camera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 518B4368A346C3F1A3C7791E /* Camera.swift */; };
 		10B2D10B2EB0AAA900F583EE /* Outbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23689DFEF846217B778BB1DC /* Outbox.swift */; };
+		1814883D00D167CE7AEEA78A /* Shots.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF309536073DDA7C5DB877F7 /* Shots.swift */; };
 		207AA60F6FA2C8A2A94B84E5 /* Packets.swift in Sources */ = {isa = PBXBuildFile; fileRef = D090DBF5B901B26B54692717 /* Packets.swift */; };
 		4E1F35F803197569F12E9BE9 /* Ear.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE5860A37124AA5A83E7530D /* Ear.swift */; };
 		5A8E0C6C0AA11233C38E6A27 /* Screen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A92E9773F7077E1F6AB3FE7 /* Screen.swift */; };
@@ -62,6 +63,7 @@
 		67F92D57AED6AF3F0967B82E /* OrbitLive.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = OrbitLive.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		89FADCB5701D17862F36B06C /* Island.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Island.swift; sourceTree = "<group>"; };
 		8F9D275993B7483B17F8A115 /* Link.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Link.swift; sourceTree = "<group>"; };
+		BF309536073DDA7C5DB877F7 /* Shots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shots.swift; sourceTree = "<group>"; };
 		C4A09BE6BF6FDB3287B808E1 /* Spotify.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Spotify.swift; sourceTree = "<group>"; };
 		D090DBF5B901B26B54692717 /* Packets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Packets.swift; sourceTree = "<group>"; };
 		D0C480B0B945523C65725A53 /* Sensors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sensors.swift; sourceTree = "<group>"; };
@@ -113,6 +115,7 @@
 				D090DBF5B901B26B54692717 /* Packets.swift */,
 				1A92E9773F7077E1F6AB3FE7 /* Screen.swift */,
 				D0C480B0B945523C65725A53 /* Sensors.swift */,
+				BF309536073DDA7C5DB877F7 /* Shots.swift */,
 				C4A09BE6BF6FDB3287B808E1 /* Spotify.swift */,
 			);
 			path = Sources;
@@ -242,6 +245,7 @@
 				207AA60F6FA2C8A2A94B84E5 /* Packets.swift in Sources */,
 				5A8E0C6C0AA11233C38E6A27 /* Screen.swift in Sources */,
 				A83884983DA526163509881A /* Sensors.swift in Sources */,
+				1814883D00D167CE7AEEA78A /* Shots.swift in Sources */,
 				C493A7356A7021FD7288BCFB /* Spotify.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -307,7 +311,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -320,7 +324,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.5;
+				MARKETING_VERSION = 1.6;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -382,7 +386,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -401,7 +405,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.5;
+				MARKETING_VERSION = 1.6;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

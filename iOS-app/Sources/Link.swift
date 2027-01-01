@@ -20,7 +20,8 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     /// What Orbit told last, for the Dynamic Island. `heard` is false for an Orbit that is too old to tell.
     private var now = OrbitActivity.ContentState(), heard = false, asked: (what: OrbitAsk, at: Date)?
     private lazy var island = Island()
-    var appIsOpen = true { didSet { if appIsOpen { showIsland() } } }
+    let shots = Shots()
+    var appIsOpen = true { didSet { if appIsOpen { showIsland(); shots.store() } } }
     private var central: CBCentralManager?, orbit: CBPeripheral?, pipe: CBCharacteristic?, screenPipe: CBCharacteristic?, watching = false, retry: Timer?
     private var orders: [Data] = [], sending = false, buttons: UInt8 = 0, holding: Timer?
     private let store = UserDefaults.standard
@@ -71,8 +72,8 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         if on { retry = .scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] t in if self?.screen.state == .waiting { self?.ask(true) } else { t.invalidate() } } }
     }
     private func ask(_ on: Bool) { order(Data([4, on ? 1 : 0])) }
-    /// 1: the colours of the light ring, only while somebody looks. 2: battery, timer and the open program.
-    private func wish() { order(Data([14, watching ? 3 : 2])) }
+    /// 1: the colours of the light ring, only while somebody looks. 2: battery, timer and the open program. 4: screenshots.
+    private func wish() { order(Data([14, watching ? 7 : 6])) }
 
     // The Dynamic Island and the Lock Screen
     /// A button there can wake the app, which then has to find Orbit first.
@@ -191,7 +192,7 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         guard c.uuid == Self.output else { return }
         if let v = c.value, Ear.isVoice(v) { ear.take(v); return }
         if error != nil { if state == .pairing { disconnect() }; return }
-        if let v = c.value, news([UInt8](v)) { return }
+        if let v = c.value, news([UInt8](v)) || shots.take([UInt8](v), isOpen: appIsOpen, send: { [weak self] in self?.order($0) }) { return }
         if let v = c.value, v.count >= 2 { orbitBattery = v[0] <= 100 ? Int(v[0]) : nil; sensors.wants = v[1]; let t = v.count >= 4 ? Typing.Kind(rawValue: v[2]).map { Typing(kind: $0, max: Int(v[3])) } : nil; if t != typing { typing = t } }
         if state != .connected { state = .connected; p.setNotifyValue(true, for: c); let w = sensors.wants; sensors.start(); sensors.wants = w; if screenPipe == nil { screen.state = .old } else if watching { watch(true) } }
         showIsland(); if let v = c.value { beta.status([UInt8](v)); hear(v.count >= 2 && v[1] & 16 != 0) }
@@ -212,6 +213,11 @@ final class Link: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         if let i = a.firstIndex(of: "-picture"), let p = CGDataProvider(filename: a[i + 1]) { screen.image = CGImage(pngDataProviderSource: p, decode: nil, shouldInterpolate: false, intent: .defaultIntent); screen.state = .live }
         if let i = a.firstIndex(of: "-beta"), let k = UInt8(a[i + 1]).flatMap(Beta.See.init) { beta.demo(k) }
         if a.contains("-ear") { hear(true) }
+        if let i = a.firstIndex(of: "-shot"), let d = FileManager.default.contents(atPath: a[i + 1]) {  // as if Orbit sent this file
+            func low(_ n: Int) -> [UInt8] { [UInt8(n & 255), UInt8(n >> 8 & 255), UInt8(n >> 16)] }
+            _ = shots.take([0xA9, 7] + low(d.count), isOpen: true) { print("answer", [UInt8]($0)) }
+            for at in stride(from: 0, to: d.count, by: 177) { _ = shots.take([0xAA, 7] + low(at) + d[at..<min(at + 177, d.count)], isOpen: true) { print("answer", [UInt8]($0)) } }
+        }
         if let i = a.firstIndex(of: "-news") { for m in a[i + 1].split(separator: "/") { _ = news(m.split(separator: ",").compactMap { UInt8($0) }) } }
         if let i = a.firstIndex(of: "-type"), let k = UInt8(a[i + 1]).flatMap(Typing.Kind.init) { typing = Typing(kind: k, max: 56) }
     }

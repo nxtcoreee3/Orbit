@@ -5,8 +5,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.5"
-    CURRENT_PROJECT_VERSION: "6"
+    MARKETING_VERSION: "1.6"
+    CURRENT_PROJECT_VERSION: "7"
     CODE_SIGN_STYLE: Automatic
 targets:
   OrbitLink:
@@ -34,7 +34,7 @@ targets:
         NSLocationWhenInUseUsageDescription: Your position and speed are sent over Bluetooth to your own T-Embed, for the speedometer and GPS screens. They go nowhere else.
         NSCameraUsageDescription: Phone Camera shows what your camera sees on your own T-Embed, over Bluetooth, and takes the photos and videos you ask for.
         NSMicrophoneUsageDescription: Videos you record with Phone Camera get sound. The sound stays on your iPhone.
-        NSPhotoLibraryAddUsageDescription: Photos and videos you take with Phone Camera are saved in Photos.
+        NSPhotoLibraryAddUsageDescription: Screenshots of your T-Embed, and photos and videos you take with Phone Camera, are saved in Photos.
         NSMotionUsageDescription: Movement, height changes and steps are sent over Bluetooth to your own T-Embed, for Motion Lab.
   OrbitLive:
     type: app-extension

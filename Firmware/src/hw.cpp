@@ -1,5 +1,6 @@
 #include "hw.h"
 #include "button.h"
+#include "shot.h"
 #include "cc1101.h"
 #include "clk.h"
 #include "phone.h"
@@ -250,7 +251,7 @@ void toggleLights() {
 
 // Buttons are read every 5 ms on their own timer, so a press is never lost while a program is busy.
 static portMUX_TYPE evMux = portMUX_INITIALIZER_UNLOCKED;
-static uint8_t evClick = 0, evBack = 0, evSleep = 0, evLights = 0; static float holdPart = 0;
+static uint8_t evClick = 0, evBack = 0, evSleep = 0, evLights = 0, evShot = 0; static float holdPart = 0;
 float sleepHold() { return holdPart; }
 // Orbit Link repeats the buttons it holds down twice a second, so a lost connection lets go of them.
 bool ownDial = false; static volatile bool okDown = false; static volatile int farTurn = 0; static volatile uint8_t farBtn = 0; static volatile uint32_t farAt = 0, farDown[2], farUntil[2];
@@ -269,11 +270,11 @@ static void beHeard() {  // loud and bright, whatever the settings say
   cfg.volume = loud; cfg.leds = on;
 }
 static void readButtons(void*) {
-  static Button okBtn, backBtn(500, 1700); uint32_t now = millis();
-  auto a = okBtn.step(pressed(PIN_OK, 0, now), now), b = backBtn.step(pressed(PIN_BACK, 1, now), now); okDown = okBtn.was;
-  holdPart = backBtn.progress(now);
-  if (a == Button::NONE && b == Button::NONE) return;
-  portENTER_CRITICAL(&evMux);
+  static Pair pair; uint32_t now = millis();
+  auto e = pair.step(pressed(PIN_OK, 0, now), pressed(PIN_BACK, 1, now), now); auto a = e.ok, b = e.back; okDown = pair.talking(now);
+  holdPart = pair.sleeping(now);
+  if (a == Button::NONE && b == Button::NONE && !e.together) return;
+  portENTER_CRITICAL(&evMux); evShot += e.together;
   if (a == Button::CLICK) evClick++; else if (a == Button::HOLD && !ownDial) evLights++;
   if (b == Button::CLICK) evBack++; else if (b == Button::HOLD) evSleep++;
   portEXIT_CRITICAL(&evMux);
@@ -285,14 +286,15 @@ In poll() {
   long pos = enc.getPosition();
   in.turn = last - pos;  // same direction as the launcher
   last = pos;
-  bool lights = false, sleep = false;
+  bool lights = false, sleep = false, photo = false;
   auto take = [](uint8_t& n) { bool on = n; if (on) n--; return on; };
   portENTER_CRITICAL(&evMux);
-  in.click = take(evClick); in.back = take(evBack); sleep = take(evSleep); lights = take(evLights); in.turn += farTurn; farTurn = 0;
+  in.click = take(evClick); in.back = take(evBack); sleep = take(evSleep); photo = take(evShot); lights = take(evLights); in.turn += farTurn; farTurn = 0;
   portEXIT_CRITICAL(&evMux);
   console(in, lights); phone::service();
   if (sleep) { save(); sleepNow(); }
   if (lights) toggleLights();
+  if (photo) shot::ask();
   if (findMe && !okDown) beHeard();
   if (in.turn) tick(1800, 4);
   if (in.click) tick(2600, 10);

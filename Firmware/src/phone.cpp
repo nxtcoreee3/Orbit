@@ -65,7 +65,7 @@ void sound(const int16_t* s, int n) {
     if (os_msys_num_free() < CONFIG_BT_NIMBLE_MSYS1_BLOCK_COUNT / 4) continue; os_mbuf* m = ble_hs_mbuf_from_flat(b, sizeof b); if (m) ble_gattc_notify_custom(who, out->getHandle(), m);
   }
 }
-// ---- for the ring in the app, and for the Dynamic Island, the Now Bar and the Lock Screen. The app says {14, what it wants}: 1 the lights, 2 the news.
+// ---- for the ring in the app, and for the Dynamic Island, the Now Bar and the Lock Screen. The app says {14, what it wants}: 1 the lights, 2 the news, 4 screenshots.
 // {0xA6, 8 colours of 16 bit} are the lights. {0xA7, battery or 255, flags, seconds left on the timer (24 bit)} and {0xA8, name of the open program} are the news.
 // Flags: 1 charging, 2 the light ring is on, 4 a timer runs. All fit into the shortest message Bluetooth has, so they always arrive in one piece.
 static volatile uint16_t ringTo = NOBODY, newsTo = NOBODY; static volatile bool newsAll, ringAll;
@@ -84,6 +84,34 @@ static void tellNews() {
   bool all = newsAll; newsAll = false;
   if (all || np != pct || nf != flags || ne - end > 2 || end - ne > 2) { uint32_t l = std::max(0, left); uint8_t b[6] = {0xA7, np, nf, (uint8_t)l, (uint8_t)(l >> 8), (uint8_t)(l >> 16)}; if (tellTo(newsTo, b, 6)) { pct = np; flags = nf; end = ne; } else newsAll = true; }
   if (all || nn != name) { uint8_t b[20] = {0xA8}; int n = std::min<int>(19, strlen(nn)); memcpy(b + 1, nn, n); if (tellTo(newsTo, b, n + 1)) name = nn; else newsAll = true; }
+}
+static void quick(uint16_t who);
+// ---- screenshots
+// {0xA9, number, size (24 bit)} offers one. The app answers {16, number, answer, where (24 bit)}: 0 send it from there, 1 saved, 2 it cannot, 3 it has everything but may not save it yet.
+// {0xAA, number, where (24 bit), data} carries it. Offered again when nothing happens, so a lost piece or answer does no harm.
+static volatile uint16_t shotTo = NOBODY; static uint8_t* letter; static uint32_t letterLen, letterPos, letterAt, letterHas; static uint8_t letterNo, letterTry, letterSt; static bool flowing;
+static volatile int answer = -1; static volatile uint32_t answerPos;
+static void finished(uint8_t s) { heap_caps_free(letter); letter = nullptr; flowing = false; letterSt = s; }
+bool give(uint8_t* p, uint32_t n) {
+  if (!users || closing) return false; if (letter) finished(MAIL_NONE);
+  letter = p; letterLen = n; letterPos = letterTry = 0; letterAt = letterHas = 0; answer = -1; letterNo = letterNo ? letterNo + 1 : esp_random(); letterSt = shotTo != NOBODY ? MAIL_SENDING : linked() ? MAIL_OLD : MAIL_WAITING; return true;
+}
+uint8_t mail() { return letterSt; }
+static void post() {
+  if (!letter) { if (letterSt == MAIL_KEPT && answer == 1) letterSt = MAIL_SAVED; return; } uint32_t now = millis(); uint16_t who = shotTo;
+  if (who == NOBODY) { letterSt = linked() ? MAIL_OLD : MAIL_WAITING; flowing = false; letterTry = 0; letterAt = 0; return; }
+  letterSt = MAIL_SENDING; portENTER_CRITICAL(&mux); int a = answer; uint32_t from = answerPos; answer = -1; portEXIT_CRITICAL(&mux);
+  if (a > 0) { finished(a == 1 ? MAIL_SAVED : a == 3 ? MAIL_KEPT : MAIL_FAILED); return; }
+  if (!a && from <= letterLen) { if (from > letterHas || !flowing) letterTry = 0; letterHas = std::max(letterHas, from); letterPos = from; flowing = true; letterAt = now; }
+  if (!letterAt || (now - letterAt > 1500 && (!flowing || letterPos == letterLen))) {
+    if (letterTry++ > 8) { finished(MAIL_FAILED); return; } if (letterTry == 1) quick(who);
+    uint8_t b[5] = {0xA9, letterNo, (uint8_t)letterLen, (uint8_t)(letterLen >> 8), (uint8_t)(letterLen >> 16)}; tellTo(who, b, 5); letterAt = now | 1; return;
+  }
+  static uint8_t b[244]; int room = std::min<int>(sizeof b, NimBLEDevice::getServer()->getPeerMTU(who) - 3) - 5; if (room < 1) return;
+  while (flowing && letterPos < letterLen && os_msys_num_free() >= CONFIG_BT_NIMBLE_MSYS1_BLOCK_COUNT / 2) {
+    int n = std::min<uint32_t>(room, letterLen - letterPos); b[0] = 0xAA; b[1] = letterNo; b[2] = letterPos; b[3] = letterPos >> 8; b[4] = letterPos >> 16; memcpy(b + 5, letter + letterPos, n);
+    if (!tellTo(who, b, n + 5)) break; letterPos += n; letterAt = now;
+  }
 }
 static void quick(uint16_t who) {  // short breaks between messages, long messages, and the faster radio mode where the phone has it
   ble_gap_upd_params p = {}; p.itvl_min = 12; p.itvl_max = 24; p.supervision_timeout = 400; ble_gap_update_params(who, &p);
@@ -170,7 +198,7 @@ void aim(uint8_t level, uint8_t shots, uint8_t on) { if (level == aimLevel && sh
 
 struct Srv : NimBLEServerCallbacks {
   void onConnect(NimBLEServer*) override { conn = true; }  // service() keeps Orbit findable until the app itself is linked
-  void onDisconnect(NimBLEServer*, ble_gap_conn_desc* c) override { if (viewer == c->conn_handle) viewer = NOBODY; if (sender == c->conn_handle) sender = NOBODY; if (hearer == c->conn_handle) hearer = NOBODY; if (ringTo == c->conn_handle) ringTo = NOBODY; if (newsTo == c->conn_handle) newsTo = NOBODY; }
+  void onDisconnect(NimBLEServer*, ble_gap_conn_desc* c) override { if (viewer == c->conn_handle) viewer = NOBODY; if (sender == c->conn_handle) sender = NOBODY; if (hearer == c->conn_handle) hearer = NOBODY; if (ringTo == c->conn_handle) ringTo = NOBODY; if (newsTo == c->conn_handle) newsTo = NOBODY; if (shotTo == c->conn_handle) shotTo = NOBODY; }
   void onDisconnect(NimBLEServer* s) override { conn = s->getConnectedCount() > 0; anyAt = 0; gAt = 0; if (!closing) NimBLEDevice::startAdvertising(); }
 };
 struct Rx : NimBLECharacteristicCallbacks {
@@ -178,8 +206,9 @@ struct Rx : NimBLECharacteristicCallbacks {
     std::string v = c->getValue(); uint32_t now = millis() | 1; if (v.size() >= 2 && v[0] == 4) { watch(d, v[1]); return; }
     if (v.size() >= 3 && v[0] == 5) { if (viewer == d->conn_handle && hw::cfg.share) hw::remote((int8_t)v[1], v[2]); return; }  // {5, steps, buttons}: only from the app that shows this screen
     if (v.size() >= 2 && v[0] == 13) { if (v[1]) { hearer = d->conn_handle; quick(d->conn_handle); } else if (hearer == d->conn_handle) hearer = NOBODY; return; }
-    if (v.size() >= 2 && v[0] == 14) { if (v[1] & 1) ringTo = d->conn_handle; else if (ringTo == d->conn_handle) ringTo = NOBODY; if (v[1] & 2) newsTo = d->conn_handle; else if (newsTo == d->conn_handle) newsTo = NOBODY; newsAll = ringAll = true; return; }
+    if (v.size() >= 2 && v[0] == 14) { if (v[1] & 1) ringTo = d->conn_handle; else if (ringTo == d->conn_handle) ringTo = NOBODY; if (v[1] & 2) newsTo = d->conn_handle; else if (newsTo == d->conn_handle) newsTo = NOBODY; if (v[1] & 4) shotTo = d->conn_handle; else if (shotTo == d->conn_handle) shotTo = NOBODY; newsAll = ringAll = true; return; }
     if (v.size() >= 2 && v[0] == 15) { hw::ask(v[1]); return; }
+    if (v.size() >= 6 && v[0] == 16) { if (d->conn_handle == shotTo && (uint8_t)v[1] == letterNo && (uint8_t)v[2] < 4) { portENTER_CRITICAL(&mux); answerPos = (uint8_t)v[3] | (uint8_t)v[4] << 8 | (uint32_t)(uint8_t)v[5] << 16; answer = v[2]; portEXIT_CRITICAL(&mux); } return; }
     if (v.size() >= 2 && v[0] == 6) { letters(v); return; }
     if (v.size() >= 6 && v[0] == 7) { if (!seeWhat || !mine(d->conn_handle)) return; Seen s; s.state = v[1]; s.zoom = (uint8_t)v[2] / 10.f; s.photos = v[3]; s.seconds = (uint8_t)v[4] | (uint8_t)v[5] << 8; s.at = now; portENTER_CRITICAL(&mux); seen_ = s; portEXIT_CRITICAL(&mux); anyAt = now; return; }
     if (v.size() >= 7 && v[0] == 8) { if (seeWhat && mine(d->conn_handle)) piece((const uint8_t*)v.data(), v.size()); return; }
@@ -209,7 +238,7 @@ static void up() {
   NimBLEAdvertisementData more; more.setName("Orbit"); more.setCompleteServices16({hid->hidService()->getUUID()}); ad->setScanResponseData(more); ad->setScanResponse(true); ad->start();
 }
 static void down() {
-  closing = true; viewer = ringTo = newsTo = NOBODY; for (int i = 0; i < 100 && feeding; i++) delay(5);  // the feed must be gone before Bluetooth is
+  closing = true; viewer = ringTo = newsTo = shotTo = NOBODY; for (int i = 0; i < 100 && feeding; i++) delay(5);  // the feed must be gone before Bluetooth is
   NimBLEDevice::stopAdvertising(); NimBLEServer* s = NimBLEDevice::getServer();
   if (s && s->getConnectedCount()) { for (uint16_t id : s->getPeerDevices()) s->disconnect(id); for (int i = 0; i < 30 && s->getConnectedCount(); i++) delay(10); }
   conn = false; anyAt = gAt = mAt = 0; out = keys = scr = nullptr; NimBLEDevice::deinit(true); delete hid; hid = nullptr; closing = false;
@@ -238,7 +267,7 @@ void service() {
   // A phone's own Bluetooth menu can hold the connection for the media keys. The app still has to find Orbit then.
   if (now - look > 3000) { look = now; NimBLEAdvertising* ad = NimBLEDevice::getAdvertising(); bool need = !linked() && NimBLEDevice::getServer()->getConnectedCount() < 3; if (need && !ad->isAdvertising() && !NimBLEDevice::getScan()->isScanning()) ad->start(); else if (!need && ad->isAdvertising()) ad->stop(); }
   if (conn && now - at > 30000) { at = now; status(); }
-  if (conn) tellNews();
+  if (conn) tellNews(); post();
 }
 bool mediaReady() { return conn && keys && keys->getSubscribedCount(); }
 void mediaKey(uint16_t k) { if (!keys) return; uint8_t b[2] = {(uint8_t)k, (uint8_t)(k >> 8)}; keys->setValue(b, 2); keys->notify(); delay(12); b[0] = b[1] = 0; keys->setValue(b, 2); keys->notify(); }

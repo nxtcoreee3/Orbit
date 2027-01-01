@@ -23,9 +23,10 @@ void appIr() {
   if (!rx) { rx = new (std::nothrow) IRrecv(PIN_IR_RX, 1024, 50, true); if (rx) tx.begin(); }
   if (!rx) { In in; while (frame(in, "Top button: back")) { message("Not enough memory for Infrared", "Please close other programs, switch the T-Embed off and on, then open Infrared again.", BAD); present(); } return; }
   if (!loaded && hw::sdBegin()) for (int i = 0; i < 6; i++) { File f = SD.open("/orbit/ir_" + String(i + 1) + ".txt"); if (!f) continue; key[i].proto = f.readStringUntil('\n'); while (f.available() && key[i].raw.size() < 1024) { int v = f.parseInt(); if (v > 0) key[i].raw.push_back(v); else break; } f.close(); } loaded = true;
-  int sel = 0; bool learn = false; float flash = 0; String note = "Teach it the keys of any remote"; In in; decode_results r;
+  bool learn = false; auto stop = [&] { if (learn) rx->disableIRIn(); learn = false; };  // the library crashes when the receiver is switched off twice
+  int sel = 0; float flash = 0; String note = "Teach it the keys of any remote"; In in; decode_results r;
   for (;;) {
-    if (!frame(in, learn ? "Top button: cancel" : key[sel].raw.empty() ? "Turn: choose    Press: teach" : "Turn: choose    Press: send")) { if (learn && hw::remoteLaunch < 0) { learn = false; rx->disableIRIn(); continue; } break; }
+    if (!frame(in, learn ? "Top button: cancel" : key[sel].raw.empty() ? "Turn: choose    Press: teach" : "Turn: choose    Press: send")) { if (learn && hw::remoteLaunch < 0) { stop(); continue; } break; }
     if (learn) {
       for (int i = 0; i < 3; i++) { float g = ripple(.8f, i, 3); cv.drawCircle(70, 90, 34 + g * 26, mix(BAD, BG, g)); } draw3d(cur->mesh, 70, 92, 36, sway(.4f), .2f);
       textf(146, 48, TXT, F_B, lgfx::top_left, "Teaching button %d", sel + 1); text(146, 76, "Hold your remote 5 cm", DIM, F_M); text(146, 92, "from the top edge and", DIM, F_M); text(146, 108, "press one key.", DIM, F_M);
@@ -33,7 +34,7 @@ void appIr() {
         uint16_t len = (r.rawlen > 12 && !r.overflow) ? getCorrectedRawLength(&r) : 0;
         uint16_t* a = len ? resultToRawArray(&r) : nullptr;
         if (a && len > 0 && len <= 1024) {
-          key[sel].raw.assign(a, a + len); delete[] a; key[sel].proto = r.decode_type == UNKNOWN ? String("Unknown brand") : typeToString(r.decode_type); note = "Learned: " + key[sel].proto; learn = false; rx->disableIRIn(); hw::tick(1760, 80);
+          key[sel].raw.assign(a, a + len); delete[] a; key[sel].proto = r.decode_type == UNKNOWN ? String("Unknown brand") : typeToString(r.decode_type); note = "Learned: " + key[sel].proto; stop(); hw::tick(1760, 80);
           if (hw::sdBegin()) { String fn = "/orbit/ir_" + String(sel + 1) + ".txt"; File f = SD.open(fn, FILE_WRITE); if (f) { f.println(key[sel].proto); for (auto v : key[sel].raw) f.printf("%u ", v); f.close(); } } else note += " (no SD card, not saved)";
         } else { if (a) delete[] a; rx->resume(); }
       }
@@ -45,7 +46,7 @@ void appIr() {
     if (in.click) { if (key[sel].raw.empty()) { learn = true; rx->enableIRIn(); } else { tx.sendRaw(key[sel].raw.data(), key[sel].raw.size(), 38); flash = 1; note = "Sent"; } }
     hw::ledFill(mix(0, BAD, flash)); hw::ledShow(); present();
   }
-  rx->disableIRIn();
+  stop();
 }
 
 // ---------------------------------------------------------------- Sound Lab

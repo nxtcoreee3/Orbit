@@ -25,6 +25,10 @@ int typed(char* to, int size);   // 0 nothing new, 1 the text so far, 2 the text
 const uint8_t HEAR = 16;
 bool hears();
 void sound(const int16_t* s, int n);  // 8 kHz
+// A screenshot for Orbit Link. give() keeps the PNG, from heap_caps_malloc, until the phone has it or a newer one comes. False when the phone link is off.
+enum : uint8_t { MAIL_NONE, MAIL_WAITING, MAIL_SENDING, MAIL_SAVED, MAIL_KEPT, MAIL_FAILED, MAIL_OLD };  // KEPT: the app has it but may not save it yet. OLD: the app does not know screenshots
+bool give(uint8_t* png, uint32_t size);
+uint8_t mail();
 bool watched();                  // somebody is looking at the live screen
 void picture(const void* pixels, bool drawn);  // the UI offers its picture here; costs nothing while nobody is watching
 // Pictures from the other side: the phone's camera, or the screen of an Android phone or a computer.

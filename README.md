@@ -212,6 +212,16 @@ Orbit tells you what happened instead of just starting again.
 | Hold the dial | Light ring off or on. In Orbit Network: talk, or send a song |
 | Press the top button | Go back. On the categories: explain the programs inside |
 | Hold the top button for about 2 seconds | Sleep |
+| Press the top button and the dial together | Take a screenshot |
+
+### Screenshots
+
+Press the top button and the dial together, on any screen. Orbit saves the picture as a PNG in `orbit/screenshots` on the SD card and sends it to your phone at the same time. One of the two is enough, and Orbit tells you where it went.
+
+- **Android:** the picture is in your gallery, in the album **Orbit**.
+- **iPhone:** the picture is in Photos. The first time, open the app and allow it to add photos.
+
+This needs Orbit 1.1.5 and Orbit Link 1.6, connected to Orbit. If your phone is not connected, Orbit keeps the last screenshot and sends it when you connect, until you switch Orbit off or let it sleep.
 
 ## Use your phone's GPS and sensors
 

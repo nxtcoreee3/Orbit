@@ -39,6 +39,7 @@ struct ContentView: View {
         .overlay(alignment: .topTrailing) {
             Button { settings = true } label: { Image(systemName: "gearshape.fill").font(.title3).foregroundStyle(.white).frame(width: 48, height: 48).background(card, in: Circle()) }.accessibilityLabel("Settings").padding(.trailing, 16).padding(.top, 4)
         }
+        .overlay(alignment: .bottom) { ShotNote(shots: link.shots) }
         .sheet(isPresented: $settings) { SettingsSheet(spotify: link.beta.spotify) }
         .background(night.ignoresSafeArea()).tint(blue)
         .onAppear { sensors.shareLocation = shareLocation; sensors.shareMotion = shareMotion }

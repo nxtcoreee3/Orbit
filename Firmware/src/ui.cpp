@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "shot.h"
 #include "apps.h"
 #include "clk.h"
 #include "phone.h"
@@ -360,6 +361,7 @@ static void tickClock() {
 }
 
 void present() {
+  shot::take(); shot::note();
   if (hw::lightsAt && millis() - hw::lightsAt < 1100) {
     cv.fillRoundRect(96, 70, 128, 30, 8, hw::cfg.leds ? WARN : LINE);
     text(160, 77, hw::cfg.leds ? "Lights on" : "Lights off", hw::cfg.leds ? BG : TXT, F_B, lgfx::top_center);
@@ -488,7 +490,7 @@ void ambientLeds() {
 // True when the picture has to be drawn again. Normally that is always; in static mode only when `key` changed
 // or something is on top of the picture. While nothing changes the processor rests and only the light ring moves.
 static bool needsDraw(uint32_t key, uint32_t& last) {
-  bool over = hw::sleepHold() > 0 || (hw::lightsAt && millis() - hw::lightsAt < 1100); key = key * 2 + over;
+  bool over = hw::sleepHold() > 0 || (hw::lightsAt && millis() - hw::lightsAt < 1100) || shot::busy(); key = key * 2 + over;
   if (!hw::cfg.still || over || key != last) { last = key; return true; }
   if (hw::cfg.lightFx) ambientLeds();
   hw::serviceShot(); phone::picture(cv.getBuffer(), false); tickClock(); return false;
