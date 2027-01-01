@@ -176,6 +176,12 @@ public final class MainActivity extends Activity {
         if (LinkService.barAllowed(this) != null) {
             LinearLayout bar = card(page); bar.setPadding(0, 0, 0, 0); bar.addView(choice("Now Bar and lock screen", "Shows Orbit's battery and the open program while it is connected", "bar"));
             if (!LinkService.barAllowed(this)) { Button allow = quiet("Allow live notifications"); allow.setOnClickListener(v -> { try { startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); } catch (android.content.ActivityNotFoundException e) { settings(); } }); LinearLayout.LayoutParams lp = gap(0); lp.setMargins(dp(16), 0, dp(16), dp(16)); bar.addView(allow, lp); }
+            if ("samsung".equalsIgnoreCase(Build.MANUFACTURER)) {  // One UI shows only apps on Samsung's own list, unless this is on
+                boolean dev = Settings.Global.getInt(getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 0;
+                LinearLayout help = column(); help.setPadding(dp(16), 0, dp(16), dp(16)); bar.addView(help);
+                help.addView(text("Only a notification, and nothing in the Now Bar?\n1. Open About phone, then Software information, and tap Build number seven times.\n2. Open Developer options and turn on Live notifications for all apps.\n3. Disconnect Orbit here and connect again.", 14, DIM, false));
+                Button go = quiet(dev ? "Open Developer options" : "Open About phone"); go.setOnClickListener(v -> { try { startActivity(new Intent(dev ? Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS : Settings.ACTION_DEVICE_INFO_SETTINGS)); } catch (ActivityNotFoundException e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); } }); help.addView(go, gap(12));
+            }
         }
         LinearLayout box = card(page); box.addView(text("Spotify Remote", 17, TEXT, true)); spotNote = text("", 14, DIM, false); box.addView(spotNote, gap(2));
         spotHelp = text("1. Open Spotify's developer page, sign in and create an app. Choose Web API.\n2. As redirect address, enter " + Spotify.BACK + "\n3. Copy the Client ID of your app and paste it here.", 14, DIM, false); spotHelp.setTextIsSelectable(true); box.addView(spotHelp, gap(10));
